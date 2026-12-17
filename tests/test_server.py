@@ -1,0 +1,137 @@
+"""Unit and HTTP integration tests for server.py."""
+
+from __future__ import annotations
+
+from http.server import ThreadingHTTPServer
+import json
+from types import SimpleNamespace
+import threading
+import unittest
+from unittest.mock import patch
+import urllib.error
+import urllib.request
+
+import server
+
+
+class ExtractRenderableHtmlTests(unittest.TestCase):
+    def test_single_html_fence(self) -> None:
+        raw = "```html\n<!DOCTYPE html><html><head></head><body><h1>Hi</h1></body></html>\n```"
+        result = server.extract_renderable_html(raw)
+        self.assertIn("<h1>Hi</h1>", result)
+
+    def test_case_insensitive_head_body_injection(self) -> None:
+        raw = (
+            "```html\n<!DOCTYPE html><HTML><HEAD></HEAD><BODY><p>Test</p></BODY></HTML>\n```\n"
+            "```css\nbody { color: gold; }\n```\n"
+            "```js\nconsole.log('ok');\n```"
+        )
+        result = server.extract_renderable_html(raw)
+        self.assertIn("<style>\nbody { color: gold; }\n</style>\n</HEAD>", result)
+        self.assertIn("<script>\nconsole.log('ok');\n</script>\n</BODY>", result)
+
+    def test_multiple_full_docs_picks_last(self) -> None:
+        raw = (
+            "Broken:\n```html\n<!DOCTYPE html><html><body>old</body></html>\n```\n"
+            "Fixed:\n```html\n<!DOCTYPE html><html><body>fixed</body></html>\n```"
+        )
+        result = server.extract_renderable_html(raw)
+        self.assertEqual(result.count("<!DOCTYPE html>"), 1)
+        self.assertIn("fixed", result)
+        self.assertNotIn("old", result)
+
+    def test_unclosed_html_fence(self) -> None:
+        raw = "Here is the page:\n```html\n<!DOCTYPE html><html><body><main>Partial</main></body></html>"
+        result = server.extract_renderable_html(raw)
+        self.assertIn("<main>Partial</main>", result)
+
+    def test_plain_text_returns_empty(self) -> None:
+        self.assertEqual(server.extract_renderable_html("Just an explanation."), "")
+
+
+class StaticPathSecurityTests(unittest.TestCase):
+    def test_allows_public_assets(self) -> None:
+        self.assertTrue(server.is_allowed_static_path("/"))
+        self.assertTrue(server.is_allowed_static_path("/index.html"))
+        self.assertTrue(server.is_allowed_static_path("/canvas/styles.css"))
+        self.assertTrue(server.is_allowed_static_path("/canvas/js/app.js"))
+
+    def test_blocks_sensitive_and_traversal_paths(self) -> None:
+        self.assertFalse(server.is_allowed_static_path("/.env"))
+        self.assertFalse(server.is_allowed_static_path("/server.py"))
+        self.assertFalse(server.is_allowed_static_path("/voice_website_builder_reference.json"))
+        self.assertFalse(server.is_allowed_static_path("/canvas/../.env"))
+        self.assertFalse(server.is_allowed_static_path("/canvas/%2e%2e/.env"))
+        self.assertFalse(server.is_allowed_static_path("/canvas/.secret"))
+
+
+class ServerHttpTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.VoiceBuilderHandler)
+        self.port = self.httpd.server_address[1]
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def tearDown(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+        self.thread.join(timeout=2)
+
+    def _url(self, path: str) -> str:
+        return f"http://127.0.0.1:{self.port}{path}"
+
+    def test_health_endpoint_with_query_string(self) -> None:
+        with urllib.request.urlopen(self._url("/api/health?v=1"), timeout=3) as resp:
+            self.assertEqual(resp.status, 200)
+            payload = json.loads(resp.read().decode("utf-8"))
+            self.assertEqual(payload["status"], "ok")
+            self.assertEqual(payload["model"], server.MODEL_ID)
+
+    def test_blocks_env_and_server_py(self) -> None:
+        for path in ("/.env", "/server.py"):
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                urllib.request.urlopen(self._url(path), timeout=3)
+            self.assertEqual(ctx.exception.code, 403)
+            ctx.exception.close()
+
+    def test_serves_index_and_js(self) -> None:
+        with urllib.request.urlopen(self._url("/index.html"), timeout=3) as resp:
+            self.assertEqual(resp.status, 200)
+            html = resp.read().decode("utf-8")
+            self.assertIn("Surrealist Atelier", html)
+
+        with urllib.request.urlopen(self._url("/canvas/js/app.js"), timeout=3) as resp:
+            self.assertEqual(resp.status, 200)
+
+    def test_chat_header_api_key_override_and_mocked_response(self) -> None:
+        fake_interaction = SimpleNamespace(
+            id="int-123",
+            output_text="```html\n<!DOCTYPE html><html><body><h1>Dream</h1></body></html>\n```",
+        )
+
+        class FakeClient:
+            def __init__(self) -> None:
+                self.interactions = SimpleNamespace(create=lambda **kwargs: fake_interaction)
+
+        with patch.object(server, "get_server_api_key", return_value="server-key"), patch.object(
+            server, "get_genai_client", return_value=FakeClient()
+        ) as mock_get_client:
+            req = urllib.request.Request(
+                self._url("/api/chat"),
+                data=json.dumps({"message": "Build a dream card"}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Gemini-Api-Key": "client-override-key",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(body["interactionId"], "int-123")
+                self.assertIn("<h1>Dream</h1>", body["html"])
+            mock_get_client.assert_called_once_with("client-override-key")
+
+
+if __name__ == "__main__":
+    unittest.main()

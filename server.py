@@ -1,0 +1,417 @@
+"""Local backend server for the Voice Website Builder powered by Gemini."""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+from http import HTTPStatus
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import sys
+import threading
+from typing import Any
+from urllib.parse import unquote, urlsplit
+
+from google import genai
+
+BASE_DIR = Path(__file__).resolve().parent
+KB_PATH = BASE_DIR / "voice_website_builder_reference.json"
+MODEL_ID = "gemini-3.5-flash-lite"
+MAX_BODY_BYTES = 1_000_000
+MAX_MESSAGE_CHARS = 20_000
+ALLOWED_STATIC_ROOT_FILES = {"/", "/index.html"}
+ALLOWED_STATIC_PREFIX = "/canvas/"
+
+_CLIENT_CACHE: OrderedDict[str, genai.Client] = OrderedDict()
+_CLIENT_CACHE_LOCK = threading.Lock()
+_MAX_CACHED_CLIENTS = 4
+
+
+def load_env_file(env_path: Path) -> None:
+    """Load simple KEY=VALUE pairs from a .env file into os.environ if unset."""
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+def load_knowledge_base() -> str:
+    """Read and compact the voice website builder JSON reference as UTF-8 text."""
+    raw = KB_PATH.read_text(encoding="utf-8")
+    try:
+        return json.dumps(json.loads(raw), separators=(",", ":"))
+    except json.JSONDecodeError:
+        return raw
+
+
+def build_system_prompt(kb: str) -> str:
+    """Build the system instruction using the JSON knowledge base."""
+    return (
+        "You are a front-end web developer. Provide working HTML, CSS, and JavaScript "
+        "for the user's request using the provided kb as your primary reference. "
+        "If a request goes beyond kb, fall back to general web development knowledge "
+        "and clearly state when doing so. If the user's code or prompt has errors, fix them, "
+        "explain the issue briefly, and give the accurate output. "
+        "When generating or updating the webpage, output a complete self-contained HTML5 "
+        "document (with CSS inside <style> and JS inside <script>) in a single ```html "
+        "code block so it can be displayed and rendered immediately. Avoid native browser "
+        "dialogs (alert, confirm, prompt) and avoid localStorage/sessionStorage inside "
+        "generated pages—use in-page DOM feedback and in-memory state instead so previews "
+        "work reliably in a sandboxed iframe. Only include brief explanatory text when "
+        f"falling back beyond kb or fixing an error.\n\n{kb}"
+    )
+
+
+def get_server_api_key() -> str:
+    """Return the server-configured Gemini API key, if any."""
+    return (os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or "").strip()
+
+
+def get_genai_client(api_key: str) -> genai.Client:
+    """Return a cached genai.Client for the given API key."""
+    with _CLIENT_CACHE_LOCK:
+        client = _CLIENT_CACHE.get(api_key)
+        if client is not None:
+            _CLIENT_CACHE.move_to_end(api_key)
+            return client
+        client = genai.Client(api_key=api_key)
+        _CLIENT_CACHE[api_key] = client
+        if len(_CLIENT_CACHE) > _MAX_CACHED_CLIENTS:
+            _CLIENT_CACHE.popitem(last=False)
+        return client
+
+
+def is_allowed_static_path(url_path: str) -> bool:
+    """Restrict static serving to index.html and non-hidden files under /canvas/."""
+    clean = unquote(urlsplit(url_path).path)
+    if clean in ALLOWED_STATIC_ROOT_FILES:
+        return True
+    if not clean.startswith(ALLOWED_STATIC_PREFIX):
+        return False
+    posix_path = PurePosixPath(clean)
+    parts = posix_path.parts
+    if ".." in parts or any(part.startswith(".") for part in parts):
+        return False
+    resolved = (BASE_DIR / clean.lstrip("/")).resolve()
+    canvas_root = (BASE_DIR / "canvas").resolve()
+    try:
+        resolved.relative_to(canvas_root)
+    except ValueError:
+        return False
+    return True
+
+
+def _inject_assets_into_document(html_doc: str, css_text: str, js_text: str) -> str:
+    """Insert extracted CSS and JS blocks into an existing HTML document case-insensitively."""
+    result = html_doc
+    if css_text:
+        style_tag = f"<style>\n{css_text}\n</style>"
+        if re.search(r"</head>", result, re.IGNORECASE):
+            result = re.sub(
+                r"</head>",
+                lambda m: f"{style_tag}\n{m.group(0)}",
+                result,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        elif re.search(r"<body[\s>]", result, re.IGNORECASE):
+            result = re.sub(
+                r"(<body[\s>])",
+                lambda m: f"<head>\n{style_tag}\n</head>\n{m.group(1)}",
+                result,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        else:
+            result = f"{style_tag}\n{result}"
+
+    if js_text:
+        script_tag = f"<script>\n{js_text}\n</script>"
+        if re.search(r"</body>", result, re.IGNORECASE):
+            result = re.sub(
+                r"</body>",
+                lambda m: f"{script_tag}\n{m.group(0)}",
+                result,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        elif re.search(r"</html>", result, re.IGNORECASE):
+            result = re.sub(
+                r"</html>",
+                lambda m: f"{script_tag}\n{m.group(0)}",
+                result,
+                count=1,
+                flags=re.IGNORECASE,
+            )
+        else:
+            result = f"{result}\n{script_tag}"
+
+    return result
+
+
+def extract_renderable_html(raw_text: str) -> str:
+    """Extract a renderable HTML document from Gemini's response text."""
+    text = (raw_text or "").strip()
+    if not text:
+        return ""
+
+    blocks = re.findall(r"```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```", text)
+
+    # Handle an unclosed trailing code fence (e.g., if generation truncated mid-block).
+    if not blocks:
+        unclosed = re.match(r"^[\s\S]*?```([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]+)$", text)
+        if unclosed and "```" not in unclosed.group(2):
+            blocks = [(unclosed.group(1), unclosed.group(2))]
+
+    if blocks:
+        html_parts: list[str] = []
+        css_parts: list[str] = []
+        js_parts: list[str] = []
+        other_parts: list[str] = []
+
+        for lang, code in blocks:
+            tag = lang.strip().lower()
+            snippet = code.strip()
+            if not snippet:
+                continue
+            if tag in ("html", "htm"):
+                html_parts.append(snippet)
+            elif tag == "css":
+                css_parts.append(snippet)
+            elif tag in ("js", "javascript"):
+                js_parts.append(snippet)
+            else:
+                other_parts.append(snippet)
+
+        full_docs = [
+            part for part in html_parts
+            if re.search(r"<!doctype\s+html|<html[\s>]", part, re.IGNORECASE)
+        ]
+        if full_docs:
+            html_body = full_docs[-1]
+        else:
+            html_body = "\n".join(html_parts or other_parts).strip()
+
+        if not html_body and (css_parts or js_parts):
+            html_body = "<body></body>"
+
+        if not html_body:
+            return ""
+
+        css_joined = "\n".join(css_parts)
+        js_joined = "\n".join(js_parts)
+
+        if re.search(r"<!doctype\s+html|<html[\s>]", html_body, re.IGNORECASE):
+            return _inject_assets_into_document(html_body, css_joined, js_joined)
+
+        return wrap_html_document(html_body, css_joined, js_joined)
+
+    if re.search(r"<!doctype\s+html|<html[\s>]", text, re.IGNORECASE):
+        return text
+
+    if re.search(r"<[a-zA-Z][^>]*>", text):
+        return wrap_html_document(text, "", "")
+
+    return ""
+
+
+def wrap_html_document(body_html: str, css_text: str, js_text: str) -> str:
+    """Wrap HTML/CSS/JS fragments into a standalone HTML5 document."""
+    style_block = f"  <style>\n{css_text}\n  </style>\n" if css_text else ""
+    script_block = f"  <script>\n{js_text}\n  </script>\n" if js_text else ""
+    return (
+        "<!DOCTYPE html>\n"
+        '<html lang="en">\n'
+        "<head>\n"
+        '  <meta charset="UTF-8" />\n'
+        '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />\n'
+        "  <title>Generated Page</title>\n"
+        f"{style_block}"
+        "</head>\n"
+        "<body>\n"
+        f"{body_html}\n"
+        f"{script_block}"
+        "</body>\n"
+        "</html>"
+    )
+
+
+load_env_file(BASE_DIR / ".env")
+SYSTEM_PROMPT = build_system_prompt(load_knowledge_base())
+
+
+class VoiceBuilderHandler(SimpleHTTPRequestHandler):
+    """Serve static frontend assets and handle Gemini generation requests."""
+
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".js": "application/javascript; charset=utf-8",
+        ".mjs": "application/javascript; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".html": "text/html; charset=utf-8",
+        ".json": "application/json; charset=utf-8",
+    }
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, directory=str(BASE_DIR), **kwargs)
+
+    def send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_HEAD(self) -> None:
+        clean_path = unquote(urlsplit(self.path).path)
+        if clean_path == "/api/health":
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            return
+        if not is_allowed_static_path(self.path):
+            self.send_error(HTTPStatus.FORBIDDEN, "Access denied")
+            return
+        super().do_HEAD()
+
+    def do_GET(self) -> None:
+        clean_path = unquote(urlsplit(self.path).path)
+        if clean_path == "/api/health":
+            self.send_json(
+                HTTPStatus.OK,
+                {
+                    "status": "ok",
+                    "model": MODEL_ID,
+                    "hasServerKey": bool(get_server_api_key()),
+                },
+            )
+            return
+        if not is_allowed_static_path(self.path):
+            self.send_json(HTTPStatus.FORBIDDEN, {"error": "Access denied"})
+            return
+        super().do_GET()
+
+    def do_POST(self) -> None:
+        clean_path = unquote(urlsplit(self.path).path)
+        if clean_path != "/api/chat":
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
+            return
+
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
+            return
+
+        if content_length <= 0:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Request body cannot be empty"})
+            return
+        if content_length > MAX_BODY_BYTES:
+            self.send_json(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                {"error": "Request body exceeds maximum allowed size"},
+            )
+            return
+
+        raw_body = self.rfile.read(content_length)
+        try:
+            data = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body"})
+            return
+
+        if not isinstance(data, dict):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "JSON payload must be an object"})
+            return
+
+        message = str(data.get("message") or "").strip()
+        if not message:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Message cannot be empty"})
+            return
+        if len(message) > MAX_MESSAGE_CHARS:
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": f"Message exceeds {MAX_MESSAGE_CHARS} characters"},
+            )
+            return
+
+        raw_prev_id = data.get("previousInteractionId")
+        previous_interaction_id = (
+            raw_prev_id.strip() if isinstance(raw_prev_id, str) and raw_prev_id.strip() else None
+        )
+
+        # Client-provided API key overrides the server environment key when supplied.
+        api_key = (
+            str(self.headers.get("X-Gemini-Api-Key") or "").strip()
+            or str(data.get("apiKey") or "").strip()
+            or get_server_api_key()
+        )
+        if not api_key:
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {
+                    "error": (
+                        "Missing Gemini API key. Set GEMINI_API_KEY in the server environment "
+                        "(or .env) or enter your API key in the sidebar."
+                    )
+                },
+            )
+            return
+
+        try:
+            client = get_genai_client(api_key)
+            request_kwargs: dict[str, Any] = {
+                "model": MODEL_ID,
+                "input": message,
+                "system_instruction": SYSTEM_PROMPT,
+            }
+            if previous_interaction_id:
+                request_kwargs["previous_interaction_id"] = previous_interaction_id
+
+            interaction = client.interactions.create(**request_kwargs)
+            output_text = interaction.output_text or ""
+            html = extract_renderable_html(output_text)
+
+            self.send_json(
+                HTTPStatus.OK,
+                {
+                    "output": output_text,
+                    "html": html,
+                    "interactionId": interaction.id,
+                    "model": MODEL_ID,
+                },
+            )
+        except Exception as exc:  # noqa: BLE001
+            print(f"[ERROR] Gemini API request failed: {exc!r}", file=sys.stderr)
+            self.send_json(
+                HTTPStatus.BAD_GATEWAY,
+                {"error": f"Gemini API request failed ({type(exc).__name__}). Check API key and network."},
+            )
+
+
+def main() -> None:
+    port = int(os.environ.get("PORT", "8000"))
+    server = ThreadingHTTPServer(("127.0.0.1", port), VoiceBuilderHandler)
+    print(f"Voice Website Builder running at http://127.0.0.1:{port}")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nShutting down server...")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

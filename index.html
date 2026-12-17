@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Website Builder — Surrealist Atelier</title>
+  <link rel="stylesheet" href="canvas/styles.css" />
+</head>
+<body>
+  <div class="dreamscape-bg" aria-hidden="true">
+    <div class="orb orb-sun"></div>
+    <div class="orb orb-eclipse"></div>
+    <div class="horizon-band"></div>
+    <svg class="melting-arch" viewBox="0 0 600 220" fill="none">
+      <path
+        d="M15 190 C90 25, 220 25, 295 140 C340 205, 430 40, 520 115 C555 145, 575 180, 590 190"
+        stroke="url(#surrealGold)"
+        stroke-width="1.5"
+        stroke-dasharray="6 8"
+      />
+      <defs>
+        <linearGradient id="surrealGold" x1="0" y1="0" x2="600" y2="0" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#e8b866" stop-opacity="0" />
+          <stop offset="45%" stop-color="#e8b866" stop-opacity="0.45" />
+          <stop offset="100%" stop-color="#6ec1c2" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+    </svg>
+  </div>
+
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <div class="brand-row">
+        <svg class="atelier-emblem" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+          <path
+            d="M24 7 C35 7, 43 16, 41 26 C39 36, 30 42, 19 40 C9 38, 6 27, 9 18 C12 10, 17 7, 24 7 Z"
+            stroke="#e8b866"
+            stroke-width="1.6"
+          />
+          <ellipse cx="24" cy="24" rx="11" ry="6.5" stroke="#6ec1c2" stroke-width="1.5" />
+          <circle cx="24" cy="24" r="3" fill="#e8b866" />
+          <path d="M24 27 L24 44" stroke="#d96846" stroke-width="1.4" stroke-linecap="round" />
+        </svg>
+        <div>
+          <span class="atelier-kicker">Surrealist Atelier</span>
+          <h2>Voice Site Builder</h2>
+        </div>
+      </div>
+      <div class="meta-row">
+        <span class="model-badge" id="modelBadge">gemini-3.5-flash-lite</span>
+        <select id="langSelect" class="lang-select" aria-label="Speech recognition language">
+          <option value="en-US">EN (US)</option>
+          <option value="en-GB">EN (UK)</option>
+          <option value="es-ES">ES</option>
+          <option value="fr-FR">FR</option>
+          <option value="de-DE">DE</option>
+          <option value="ja-JP">JA</option>
+          <option value="hi-IN">HI</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="startBtn" class="btn btn-start" type="button">Start Mic</button>
+      <button id="stopBtn" class="btn btn-stop" type="button" disabled>Stop Mic</button>
+      <button id="undoBtn" class="btn btn-secondary" type="button" disabled>Undo</button>
+      <button id="redoBtn" class="btn btn-secondary" type="button" disabled>Redo</button>
+      <button id="clearBtn" class="btn btn-secondary" type="button">Clear</button>
+      <button id="exportBtn" class="btn btn-accent" type="button" disabled>Export HTML</button>
+    </div>
+
+    <div id="status" class="status" role="status" aria-live="polite">Idle — click Start Mic</div>
+
+    <div id="apiKeySection" class="api-key-section">
+      <label class="field-label" for="apiKeyInput">
+        Gemini API Key <span id="keyStatus" class="key-status"></span>
+      </label>
+      <input
+        id="apiKeyInput"
+        type="password"
+        placeholder="Paste Gemini API key (or set GEMINI_API_KEY)"
+        autocomplete="off"
+      />
+    </div>
+
+    <div class="prompt-row">
+      <input
+        id="manualInput"
+        type="text"
+        placeholder="Speak or describe a dream webpage & press Enter..."
+        autocomplete="off"
+      />
+      <button id="sendBtn" class="btn btn-accent" type="button">Send</button>
+      <button id="cancelBtn" class="btn btn-stop" type="button" hidden>Cancel</button>
+    </div>
+
+    <div class="hints">
+      <strong>Try saying or typing:</strong><br />
+      &bull; "Create a surreal art gallery with floating cards"<br />
+      &bull; "Add a hero section with golden twilight tones"<br />
+      &bull; "Add a contact form with smooth animations"<br />
+      &bull; Voice commands: <em>"undo"</em>, <em>"redo"</em>, <em>"clear page"</em>, <em>"export html"</em>
+    </div>
+
+    <ul id="log" class="log" aria-label="Activity log"></ul>
+  </aside>
+
+  <main class="preview-wrapper">
+    <div class="preview-toolbar">
+      <div class="toolbar-heading">
+        <span class="toolbar-title">Canvas of Mirages</span>
+        <span class="toolbar-subtitle">Live Dream Preview &amp; Source</span>
+      </div>
+      <div class="toolbar-actions">
+        <div class="view-tabs" role="tablist" aria-label="Output view mode">
+          <button class="tab-btn active" data-view="split" role="tab" aria-selected="true" type="button">Split</button>
+          <button class="tab-btn" data-view="preview" role="tab" aria-selected="false" type="button">Preview</button>
+          <button class="tab-btn" data-view="code" role="tab" aria-selected="false" type="button">Code</button>
+        </div>
+        <div class="viewport-tabs" role="group" aria-label="Preview viewport size">
+          <button class="viewport-btn active" data-viewport="desktop" type="button" title="Full width">Desktop</button>
+          <button class="viewport-btn" data-viewport="tablet" type="button" title="768px width">Tablet</button>
+          <button class="viewport-btn" data-viewport="mobile" type="button" title="390px width">Mobile</button>
+        </div>
+        <button id="copyCodeBtn" class="btn btn-secondary btn-sm" type="button" disabled>Copy HTML</button>
+      </div>
+    </div>
+
+    <div id="outputWorkspace" class="output-workspace view-split">
+      <section id="previewPane" class="pane preview-pane" data-viewport="desktop">
+        <div id="emptyState" class="empty-state">
+          <div class="empty-motif" aria-hidden="true"></div>
+          <p class="empty-heading">The Canvas Awaits</p>
+          <p class="empty-copy">
+            Speak into your microphone or type a prompt to conjure HTML, CSS, and JavaScript with Gemini.
+          </p>
+        </div>
+        <div id="previewLoading" class="preview-loading" hidden>
+          <div class="celestial-spinner" aria-hidden="true"></div>
+          <span>Conjuring layout...</span>
+        </div>
+        <iframe
+          id="previewFrame"
+          class="preview-frame"
+          title="Generated Website Preview"
+          sandbox="allow-scripts allow-forms allow-modals"
+          hidden
+        ></iframe>
+      </section>
+
+      <section id="codePane" class="pane code-pane">
+        <pre id="outputCode" class="output-code">&lt;!-- Generated HTML will appear here... --&gt;</pre>
+      </section>
+    </div>
+  </main>
+
+  <script type="module" src="canvas/js/app.js"></script>
+</body>
+</html>

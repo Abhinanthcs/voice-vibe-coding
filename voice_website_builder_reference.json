@@ -1,0 +1,2410 @@
+{
+  "metadata": {
+    "version": "2.0.0",
+    "description": "Comprehensive Web Development Reference for Voice-Assisted Website Builder (HTML5, CSS3, JavaScript ES6+)",
+    "total_categories": 3
+  },
+  "html_elements": {
+    "document_metadata": [
+      {
+        "tag": "html",
+        "description": "Root element of an HTML document",
+        "attributes": [
+          "lang",
+          "dir",
+          "xmlns"
+        ],
+        "voice_keywords": [
+          "root",
+          "html document",
+          "page wrapper"
+        ]
+      },
+      {
+        "tag": "head",
+        "description": "Container for metadata",
+        "attributes": [],
+        "voice_keywords": [
+          "head",
+          "metadata section",
+          "page header info"
+        ]
+      },
+      {
+        "tag": "title",
+        "description": "Document title shown in browser tab",
+        "attributes": [],
+        "voice_keywords": [
+          "page title",
+          "tab title",
+          "document title"
+        ]
+      },
+      {
+        "tag": "meta",
+        "description": "Metadata such as charset, viewport, description",
+        "attributes": [
+          "name",
+          "content",
+          "charset",
+          "http-equiv"
+        ],
+        "voice_keywords": [
+          "meta tag",
+          "seo metadata",
+          "viewport"
+        ]
+      },
+      {
+        "tag": "link",
+        "description": "External resource link (CSS, favicon)",
+        "attributes": [
+          "rel",
+          "href",
+          "type",
+          "media",
+          "sizes"
+        ],
+        "voice_keywords": [
+          "stylesheet link",
+          "favicon",
+          "external link"
+        ]
+      },
+      {
+        "tag": "style",
+        "description": "Internal CSS styling block",
+        "attributes": [
+          "media",
+          "type"
+        ],
+        "voice_keywords": [
+          "style block",
+          "internal css"
+        ]
+      },
+      {
+        "tag": "base",
+        "description": "Base URL for all relative URLs",
+        "attributes": [
+          "href",
+          "target"
+        ],
+        "voice_keywords": [
+          "base url"
+        ]
+      }
+    ],
+    "sectioning_and_layout": [
+      {
+        "tag": "body",
+        "description": "Main content of the HTML document",
+        "attributes": [],
+        "voice_keywords": [
+          "body",
+          "main page",
+          "document body"
+        ]
+      },
+      {
+        "tag": "header",
+        "description": "Introductory content or navigational aids",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "header",
+          "top bar",
+          "page header"
+        ]
+      },
+      {
+        "tag": "nav",
+        "description": "Navigation links section",
+        "attributes": [
+          "id",
+          "class",
+          "aria-label"
+        ],
+        "voice_keywords": [
+          "navigation",
+          "navbar",
+          "menu",
+          "nav"
+        ]
+      },
+      {
+        "tag": "main",
+        "description": "Dominant content of the body",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "main content",
+          "main section"
+        ]
+      },
+      {
+        "tag": "section",
+        "description": "Standalone thematic grouping of content",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "section",
+          "content block",
+          "page section"
+        ]
+      },
+      {
+        "tag": "article",
+        "description": "Self-contained composition (blog post, news)",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "article",
+          "blog post",
+          "news item"
+        ]
+      },
+      {
+        "tag": "aside",
+        "description": "Content indirectly related to main content (sidebar)",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "sidebar",
+          "aside",
+          "side panel"
+        ]
+      },
+      {
+        "tag": "footer",
+        "description": "Footer for its nearest sectioning content or root",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "footer",
+          "bottom bar",
+          "page footer"
+        ]
+      },
+      {
+        "tag": "address",
+        "description": "Contact information for author/owner",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "address",
+          "contact info"
+        ]
+      },
+      {
+        "tag": "div",
+        "description": "Generic flow container",
+        "attributes": [
+          "id",
+          "class",
+          "style",
+          "data-*"
+        ],
+        "voice_keywords": [
+          "div",
+          "container",
+          "box",
+          "wrapper"
+        ]
+      }
+    ],
+    "headings_and_text": [
+      {
+        "tag": "h1",
+        "description": "Top-level heading",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "heading 1",
+          "main heading",
+          "big title",
+          "h1"
+        ]
+      },
+      {
+        "tag": "h2",
+        "description": "Second-level heading",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "heading 2",
+          "sub heading",
+          "section title",
+          "h2"
+        ]
+      },
+      {
+        "tag": "h3",
+        "description": "Third-level heading",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "heading 3",
+          "h3"
+        ]
+      },
+      {
+        "tag": "h4",
+        "description": "Fourth-level heading",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "heading 4",
+          "h4"
+        ]
+      },
+      {
+        "tag": "h5",
+        "description": "Fifth-level heading",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "heading 5",
+          "h5"
+        ]
+      },
+      {
+        "tag": "h6",
+        "description": "Sixth-level heading",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "heading 6",
+          "h6"
+        ]
+      },
+      {
+        "tag": "p",
+        "description": "Paragraph of text",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "paragraph",
+          "text block",
+          "p tag"
+        ]
+      },
+      {
+        "tag": "span",
+        "description": "Generic inline container",
+        "attributes": [
+          "id",
+          "class",
+          "style"
+        ],
+        "voice_keywords": [
+          "span",
+          "inline text",
+          "highlight text"
+        ]
+      },
+      {
+        "tag": "a",
+        "description": "Hyperlink",
+        "attributes": [
+          "href",
+          "target",
+          "rel",
+          "download"
+        ],
+        "voice_keywords": [
+          "link",
+          "anchor",
+          "hyperlink",
+          "button link"
+        ]
+      },
+      {
+        "tag": "strong",
+        "description": "Strong importance (bold)",
+        "attributes": [],
+        "voice_keywords": [
+          "bold",
+          "strong text",
+          "important text"
+        ]
+      },
+      {
+        "tag": "em",
+        "description": "Stressed emphasis (italic)",
+        "attributes": [],
+        "voice_keywords": [
+          "italic",
+          "emphasized text"
+        ]
+      },
+      {
+        "tag": "b",
+        "description": "Stylistically offset text (bold)",
+        "attributes": [],
+        "voice_keywords": [
+          "bold text"
+        ]
+      },
+      {
+        "tag": "i",
+        "description": "Alternate voice/mood text (italic/icons)",
+        "attributes": [
+          "class"
+        ],
+        "voice_keywords": [
+          "italic text",
+          "icon"
+        ]
+      },
+      {
+        "tag": "u",
+        "description": "Unarticulated annotation (underline)",
+        "attributes": [],
+        "voice_keywords": [
+          "underline"
+        ]
+      },
+      {
+        "tag": "s",
+        "description": "Strikethrough (no longer accurate)",
+        "attributes": [],
+        "voice_keywords": [
+          "strikethrough",
+          "cross out"
+        ]
+      },
+      {
+        "tag": "mark",
+        "description": "Highlighted reference text",
+        "attributes": [],
+        "voice_keywords": [
+          "highlight",
+          "marker"
+        ]
+      },
+      {
+        "tag": "small",
+        "description": "Side comments and small print",
+        "attributes": [],
+        "voice_keywords": [
+          "small text",
+          "fine print"
+        ]
+      },
+      {
+        "tag": "sub",
+        "description": "Subscript text",
+        "attributes": [],
+        "voice_keywords": [
+          "subscript"
+        ]
+      },
+      {
+        "tag": "sup",
+        "description": "Superscript text",
+        "attributes": [],
+        "voice_keywords": [
+          "superscript"
+        ]
+      },
+      {
+        "tag": "blockquote",
+        "description": "Extended quotation",
+        "attributes": [
+          "cite"
+        ],
+        "voice_keywords": [
+          "quote",
+          "blockquote",
+          "testimonial"
+        ]
+      },
+      {
+        "tag": "q",
+        "description": "Short inline quotation",
+        "attributes": [
+          "cite"
+        ],
+        "voice_keywords": [
+          "inline quote"
+        ]
+      },
+      {
+        "tag": "cite",
+        "description": "Title of a creative work",
+        "attributes": [],
+        "voice_keywords": [
+          "citation"
+        ]
+      },
+      {
+        "tag": "code",
+        "description": "Inline computer code",
+        "attributes": [],
+        "voice_keywords": [
+          "code snippet",
+          "inline code"
+        ]
+      },
+      {
+        "tag": "pre",
+        "description": "Preformatted text block",
+        "attributes": [],
+        "voice_keywords": [
+          "preformatted text",
+          "code block"
+        ]
+      },
+      {
+        "tag": "kbd",
+        "description": "Keyboard user input",
+        "attributes": [],
+        "voice_keywords": [
+          "keyboard shortcut",
+          "key"
+        ]
+      },
+      {
+        "tag": "samp",
+        "description": "Sample output from a program",
+        "attributes": [],
+        "voice_keywords": [
+          "sample output"
+        ]
+      },
+      {
+        "tag": "var",
+        "description": "Mathematical or programming variable",
+        "attributes": [],
+        "voice_keywords": [
+          "variable"
+        ]
+      },
+      {
+        "tag": "abbr",
+        "description": "Abbreviation or acronym",
+        "attributes": [
+          "title"
+        ],
+        "voice_keywords": [
+          "abbreviation"
+        ]
+      },
+      {
+        "tag": "time",
+        "description": "Specific period in time or date",
+        "attributes": [
+          "datetime"
+        ],
+        "voice_keywords": [
+          "time",
+          "date"
+        ]
+      },
+      {
+        "tag": "br",
+        "description": "Line break",
+        "attributes": [],
+        "voice_keywords": [
+          "line break",
+          "new line"
+        ]
+      },
+      {
+        "tag": "hr",
+        "description": "Thematic break / horizontal rule",
+        "attributes": [
+          "class"
+        ],
+        "voice_keywords": [
+          "divider",
+          "horizontal line",
+          "separator"
+        ]
+      },
+      {
+        "tag": "wbr",
+        "description": "Word break opportunity",
+        "attributes": [],
+        "voice_keywords": [
+          "word break"
+        ]
+      }
+    ],
+    "lists": [
+      {
+        "tag": "ul",
+        "description": "Unordered (bulleted) list",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "bullet list",
+          "unordered list",
+          "list"
+        ]
+      },
+      {
+        "tag": "ol",
+        "description": "Ordered (numbered) list",
+        "attributes": [
+          "type",
+          "start",
+          "reversed"
+        ],
+        "voice_keywords": [
+          "numbered list",
+          "ordered list"
+        ]
+      },
+      {
+        "tag": "li",
+        "description": "List item",
+        "attributes": [
+          "value"
+        ],
+        "voice_keywords": [
+          "list item",
+          "bullet point"
+        ]
+      },
+      {
+        "tag": "dl",
+        "description": "Description list",
+        "attributes": [],
+        "voice_keywords": [
+          "description list",
+          "definition list"
+        ]
+      },
+      {
+        "tag": "dt",
+        "description": "Description term",
+        "attributes": [],
+        "voice_keywords": [
+          "term"
+        ]
+      },
+      {
+        "tag": "dd",
+        "description": "Description details",
+        "attributes": [],
+        "voice_keywords": [
+          "definition"
+        ]
+      }
+    ],
+    "tables": [
+      {
+        "tag": "table",
+        "description": "Tabular data container",
+        "attributes": [
+          "id",
+          "class"
+        ],
+        "voice_keywords": [
+          "table",
+          "data grid",
+          "spreadsheet"
+        ]
+      },
+      {
+        "tag": "caption",
+        "description": "Table title/caption",
+        "attributes": [],
+        "voice_keywords": [
+          "table caption",
+          "table title"
+        ]
+      },
+      {
+        "tag": "thead",
+        "description": "Table header rows group",
+        "attributes": [],
+        "voice_keywords": [
+          "table header"
+        ]
+      },
+      {
+        "tag": "tbody",
+        "description": "Table body rows group",
+        "attributes": [],
+        "voice_keywords": [
+          "table body"
+        ]
+      },
+      {
+        "tag": "tfoot",
+        "description": "Table footer rows group",
+        "attributes": [],
+        "voice_keywords": [
+          "table footer"
+        ]
+      },
+      {
+        "tag": "tr",
+        "description": "Table row",
+        "attributes": [],
+        "voice_keywords": [
+          "table row",
+          "row"
+        ]
+      },
+      {
+        "tag": "th",
+        "description": "Table header cell",
+        "attributes": [
+          "scope",
+          "colspan",
+          "rowspan"
+        ],
+        "voice_keywords": [
+          "header cell",
+          "column header"
+        ]
+      },
+      {
+        "tag": "td",
+        "description": "Table data cell",
+        "attributes": [
+          "colspan",
+          "rowspan"
+        ],
+        "voice_keywords": [
+          "table cell",
+          "data cell"
+        ]
+      },
+      {
+        "tag": "colgroup",
+        "description": "Group of columns in a table",
+        "attributes": [
+          "span"
+        ],
+        "voice_keywords": [
+          "column group"
+        ]
+      },
+      {
+        "tag": "col",
+        "description": "Table column properties",
+        "attributes": [
+          "span"
+        ],
+        "voice_keywords": [
+          "table column"
+        ]
+      }
+    ],
+    "forms_and_inputs": [
+      {
+        "tag": "form",
+        "description": "Interactive form for user input",
+        "attributes": [
+          "action",
+          "method",
+          "enctype",
+          "novalidate",
+          "autocomplete"
+        ],
+        "voice_keywords": [
+          "form",
+          "contact form",
+          "login form",
+          "signup form"
+        ]
+      },
+      {
+        "tag": "input",
+        "description": "Form input control",
+        "attributes": [
+          "type",
+          "name",
+          "value",
+          "placeholder",
+          "required",
+          "disabled",
+          "readonly",
+          "min",
+          "max",
+          "step",
+          "pattern",
+          "checked",
+          "accept",
+          "multiple"
+        ],
+        "variants": [
+          "text",
+          "password",
+          "email",
+          "number",
+          "tel",
+          "url",
+          "search",
+          "date",
+          "datetime-local",
+          "time",
+          "month",
+          "week",
+          "color",
+          "checkbox",
+          "radio",
+          "file",
+          "range",
+          "hidden",
+          "submit",
+          "reset",
+          "button"
+        ],
+        "voice_keywords": [
+          "input",
+          "text box",
+          "field",
+          "checkbox",
+          "radio button",
+          "file upload",
+          "slider"
+        ]
+      },
+      {
+        "tag": "textarea",
+        "description": "Multi-line text input",
+        "attributes": [
+          "name",
+          "rows",
+          "cols",
+          "placeholder",
+          "required",
+          "maxlength"
+        ],
+        "voice_keywords": [
+          "textarea",
+          "message box",
+          "multi-line input",
+          "comment box"
+        ]
+      },
+      {
+        "tag": "button",
+        "description": "Clickable button",
+        "attributes": [
+          "type",
+          "disabled",
+          "name",
+          "value"
+        ],
+        "variants": [
+          "submit",
+          "reset",
+          "button"
+        ],
+        "voice_keywords": [
+          "button",
+          "cta",
+          "submit button",
+          "action button"
+        ]
+      },
+      {
+        "tag": "select",
+        "description": "Dropdown selection menu",
+        "attributes": [
+          "name",
+          "multiple",
+          "size",
+          "required",
+          "disabled"
+        ],
+        "voice_keywords": [
+          "dropdown",
+          "select menu",
+          "combo box"
+        ]
+      },
+      {
+        "tag": "option",
+        "description": "Option inside select or datalist",
+        "attributes": [
+          "value",
+          "selected",
+          "disabled"
+        ],
+        "voice_keywords": [
+          "dropdown option",
+          "choice"
+        ]
+      },
+      {
+        "tag": "optgroup",
+        "description": "Group of options in a select element",
+        "attributes": [
+          "label",
+          "disabled"
+        ],
+        "voice_keywords": [
+          "option group"
+        ]
+      },
+      {
+        "tag": "label",
+        "description": "Caption for a form control",
+        "attributes": [
+          "for"
+        ],
+        "voice_keywords": [
+          "label",
+          "field label"
+        ]
+      },
+      {
+        "tag": "fieldset",
+        "description": "Group related form elements",
+        "attributes": [
+          "disabled",
+          "name"
+        ],
+        "voice_keywords": [
+          "fieldset",
+          "form group"
+        ]
+      },
+      {
+        "tag": "legend",
+        "description": "Caption for a fieldset",
+        "attributes": [],
+        "voice_keywords": [
+          "legend",
+          "group title"
+        ]
+      },
+      {
+        "tag": "datalist",
+        "description": "Predefined autocomplete options for input",
+        "attributes": [
+          "id"
+        ],
+        "voice_keywords": [
+          "autocomplete list",
+          "datalist"
+        ]
+      },
+      {
+        "tag": "output",
+        "description": "Result of a calculation or user action",
+        "attributes": [
+          "for",
+          "name"
+        ],
+        "voice_keywords": [
+          "output",
+          "calculation result"
+        ]
+      },
+      {
+        "tag": "progress",
+        "description": "Completion progress of a task",
+        "attributes": [
+          "value",
+          "max"
+        ],
+        "voice_keywords": [
+          "progress bar",
+          "loading bar"
+        ]
+      },
+      {
+        "tag": "meter",
+        "description": "Scalar measurement within a known range",
+        "attributes": [
+          "value",
+          "min",
+          "max",
+          "low",
+          "high",
+          "optimum"
+        ],
+        "voice_keywords": [
+          "meter",
+          "gauge"
+        ]
+      }
+    ],
+    "media_and_graphics": [
+      {
+        "tag": "img",
+        "description": "Embeds an image",
+        "attributes": [
+          "src",
+          "alt",
+          "width",
+          "height",
+          "loading",
+          "srcset",
+          "sizes"
+        ],
+        "voice_keywords": [
+          "image",
+          "picture",
+          "photo",
+          "banner image"
+        ]
+      },
+      {
+        "tag": "picture",
+        "description": "Responsive image container with multiple sources",
+        "attributes": [],
+        "voice_keywords": [
+          "responsive image",
+          "picture"
+        ]
+      },
+      {
+        "tag": "source",
+        "description": "Media resource for picture, audio, or video",
+        "attributes": [
+          "src",
+          "srcset",
+          "media",
+          "type"
+        ],
+        "voice_keywords": [
+          "media source"
+        ]
+      },
+      {
+        "tag": "figure",
+        "description": "Self-contained media with optional caption",
+        "attributes": [],
+        "voice_keywords": [
+          "figure",
+          "image card"
+        ]
+      },
+      {
+        "tag": "figcaption",
+        "description": "Caption for a figure element",
+        "attributes": [],
+        "voice_keywords": [
+          "image caption",
+          "caption"
+        ]
+      },
+      {
+        "tag": "video",
+        "description": "Embeds video player",
+        "attributes": [
+          "src",
+          "controls",
+          "autoplay",
+          "loop",
+          "muted",
+          "poster",
+          "width",
+          "height",
+          "playsinline"
+        ],
+        "voice_keywords": [
+          "video",
+          "video player",
+          "movie"
+        ]
+      },
+      {
+        "tag": "audio",
+        "description": "Embeds audio player",
+        "attributes": [
+          "src",
+          "controls",
+          "autoplay",
+          "loop",
+          "muted",
+          "preload"
+        ],
+        "voice_keywords": [
+          "audio",
+          "music player",
+          "sound"
+        ]
+      },
+      {
+        "tag": "track",
+        "description": "Timed text tracks (subtitles) for media",
+        "attributes": [
+          "src",
+          "kind",
+          "srclang",
+          "label",
+          "default"
+        ],
+        "voice_keywords": [
+          "subtitles",
+          "captions track"
+        ]
+      },
+      {
+        "tag": "canvas",
+        "description": "Bitmap drawing area via JavaScript",
+        "attributes": [
+          "width",
+          "height",
+          "id"
+        ],
+        "voice_keywords": [
+          "canvas",
+          "drawing board",
+          "chart canvas"
+        ]
+      },
+      {
+        "tag": "svg",
+        "description": "Scalable Vector Graphics container",
+        "attributes": [
+          "width",
+          "height",
+          "viewBox",
+          "fill",
+          "stroke",
+          "xmlns"
+        ],
+        "voice_keywords": [
+          "svg",
+          "vector graphic",
+          "custom icon",
+          "shape"
+        ]
+      },
+      {
+        "tag": "map",
+        "description": "Client-side image map",
+        "attributes": [
+          "name"
+        ],
+        "voice_keywords": [
+          "image map"
+        ]
+      },
+      {
+        "tag": "area",
+        "description": "Clickable hotspot inside an image map",
+        "attributes": [
+          "shape",
+          "coords",
+          "href",
+          "alt"
+        ],
+        "voice_keywords": [
+          "map area",
+          "hotspot"
+        ]
+      }
+    ],
+    "embedded_and_interactive": [
+      {
+        "tag": "iframe",
+        "description": "Nested browsing context (embed external page)",
+        "attributes": [
+          "src",
+          "width",
+          "height",
+          "title",
+          "allow",
+          "allowfullscreen",
+          "loading",
+          "sandbox"
+        ],
+        "voice_keywords": [
+          "iframe",
+          "embed",
+          "youtube embed",
+          "map embed"
+        ]
+      },
+      {
+        "tag": "embed",
+        "description": "External interactive content or plugin",
+        "attributes": [
+          "src",
+          "type",
+          "width",
+          "height"
+        ],
+        "voice_keywords": [
+          "embed object"
+        ]
+      },
+      {
+        "tag": "object",
+        "description": "External resource (PDF, Flash, SVG)",
+        "attributes": [
+          "data",
+          "type",
+          "width",
+          "height"
+        ],
+        "voice_keywords": [
+          "object",
+          "pdf viewer"
+        ]
+      },
+      {
+        "tag": "details",
+        "description": "Disclosure widget (accordion)",
+        "attributes": [
+          "open"
+        ],
+        "voice_keywords": [
+          "accordion",
+          "collapsible",
+          "details",
+          "dropdown info"
+        ]
+      },
+      {
+        "tag": "summary",
+        "description": "Visible heading for a details element",
+        "attributes": [],
+        "voice_keywords": [
+          "accordion header",
+          "summary"
+        ]
+      },
+      {
+        "tag": "dialog",
+        "description": "Modal or non-modal dialog box/popup",
+        "attributes": [
+          "open"
+        ],
+        "voice_keywords": [
+          "modal",
+          "popup",
+          "dialog box"
+        ]
+      },
+      {
+        "tag": "script",
+        "description": "Embeds or references executable JavaScript",
+        "attributes": [
+          "src",
+          "type",
+          "async",
+          "defer",
+          "module"
+        ],
+        "voice_keywords": [
+          "script",
+          "javascript block"
+        ]
+      },
+      {
+        "tag": "noscript",
+        "description": "Fallback content when JS is disabled",
+        "attributes": [],
+        "voice_keywords": [
+          "noscript fallback"
+        ]
+      },
+      {
+        "tag": "template",
+        "description": "Client-side content template not rendered initially",
+        "attributes": [
+          "id"
+        ],
+        "voice_keywords": [
+          "html template"
+        ]
+      },
+      {
+        "tag": "slot",
+        "description": "Placeholder inside a Web Component",
+        "attributes": [
+          "name"
+        ],
+        "voice_keywords": [
+          "web component slot"
+        ]
+      }
+    ],
+    "global_attributes": [
+      "id",
+      "class",
+      "style",
+      "title",
+      "lang",
+      "dir",
+      "hidden",
+      "tabindex",
+      "accesskey",
+      "contenteditable",
+      "draggable",
+      "spellcheck",
+      "translate",
+      "role",
+      "aria-*",
+      "data-*"
+    ]
+  },
+  "css_properties": {
+    "layout_and_display": {
+      "display": [
+        "block",
+        "inline",
+        "inline-block",
+        "flex",
+        "inline-flex",
+        "grid",
+        "inline-grid",
+        "none",
+        "contents",
+        "table"
+      ],
+      "position": [
+        "static",
+        "relative",
+        "absolute",
+        "fixed",
+        "sticky"
+      ],
+      "top_right_bottom_left": [
+        "auto",
+        "0",
+        "px",
+        "%",
+        "rem",
+        "vh",
+        "vw"
+      ],
+      "z-index": [
+        "auto",
+        "0",
+        "1",
+        "10",
+        "100",
+        "999",
+        "-1"
+      ],
+      "float": [
+        "none",
+        "left",
+        "right"
+      ],
+      "clear": [
+        "none",
+        "left",
+        "right",
+        "both"
+      ],
+      "overflow": [
+        "visible",
+        "hidden",
+        "scroll",
+        "auto",
+        "clip"
+      ],
+      "overflow-x": [
+        "visible",
+        "hidden",
+        "scroll",
+        "auto"
+      ],
+      "overflow-y": [
+        "visible",
+        "hidden",
+        "scroll",
+        "auto"
+      ],
+      "visibility": [
+        "visible",
+        "hidden",
+        "collapse"
+      ],
+      "box-sizing": [
+        "content-box",
+        "border-box"
+      ],
+      "aspect-ratio": [
+        "auto",
+        "1/1",
+        "16/9",
+        "4/3",
+        "3/2"
+      ]
+    },
+    "flexbox": {
+      "flex-direction": [
+        "row",
+        "row-reverse",
+        "column",
+        "column-reverse"
+      ],
+      "flex-wrap": [
+        "nowrap",
+        "wrap",
+        "wrap-reverse"
+      ],
+      "flex-flow": [
+        "row wrap",
+        "column nowrap"
+      ],
+      "justify-content": [
+        "flex-start",
+        "flex-end",
+        "center",
+        "space-between",
+        "space-around",
+        "space-evenly"
+      ],
+      "align-items": [
+        "stretch",
+        "flex-start",
+        "flex-end",
+        "center",
+        "baseline"
+      ],
+      "align-content": [
+        "stretch",
+        "flex-start",
+        "flex-end",
+        "center",
+        "space-between",
+        "space-around"
+      ],
+      "align-self": [
+        "auto",
+        "flex-start",
+        "flex-end",
+        "center",
+        "baseline",
+        "stretch"
+      ],
+      "flex-grow": [
+        "0",
+        "1",
+        "2"
+      ],
+      "flex-shrink": [
+        "0",
+        "1"
+      ],
+      "flex-basis": [
+        "auto",
+        "0",
+        "100%",
+        "px",
+        "rem"
+      ],
+      "order": [
+        "0",
+        "1",
+        "-1"
+      ],
+      "gap": [
+        "0",
+        "8px",
+        "16px",
+        "24px",
+        "1rem",
+        "2rem"
+      ]
+    },
+    "css_grid": {
+      "grid-template-columns": [
+        "none",
+        "1fr",
+        "repeat(2, 1fr)",
+        "repeat(3, 1fr)",
+        "repeat(4, 1fr)",
+        "repeat(auto-fit, minmax(250px, 1fr))"
+      ],
+      "grid-template-rows": [
+        "none",
+        "auto",
+        "1fr",
+        "repeat(3, auto)"
+      ],
+      "grid-template-areas": [
+        "none",
+        "'header header' 'sidebar main' 'footer footer'"
+      ],
+      "grid-column": [
+        "auto",
+        "span 2",
+        "1 / -1",
+        "1 / 3"
+      ],
+      "grid-row": [
+        "auto",
+        "span 2",
+        "1 / 3"
+      ],
+      "grid-area": [
+        "auto",
+        "header",
+        "main",
+        "sidebar",
+        "footer"
+      ],
+      "grid-auto-flow": [
+        "row",
+        "column",
+        "dense",
+        "row dense"
+      ],
+      "justify-items": [
+        "start",
+        "end",
+        "center",
+        "stretch"
+      ],
+      "place-items": [
+        "center",
+        "start",
+        "end",
+        "stretch"
+      ],
+      "place-content": [
+        "center",
+        "space-between",
+        "space-around"
+      ],
+      "row-gap": [
+        "0",
+        "16px",
+        "1rem"
+      ],
+      "column-gap": [
+        "0",
+        "16px",
+        "1rem"
+      ]
+    },
+    "box_model_and_spacing": {
+      "width": [
+        "auto",
+        "100%",
+        "50%",
+        "fit-content",
+        "max-content",
+        "min-content",
+        "100vw",
+        "px",
+        "rem"
+      ],
+      "min-width": [
+        "0",
+        "100%",
+        "320px",
+        "px",
+        "rem"
+      ],
+      "max-width": [
+        "none",
+        "100%",
+        "600px",
+        "960px",
+        "1200px",
+        "1440px",
+        "65ch"
+      ],
+      "height": [
+        "auto",
+        "100%",
+        "100vh",
+        "fit-content",
+        "px",
+        "rem"
+      ],
+      "min-height": [
+        "0",
+        "100vh",
+        "50vh",
+        "px",
+        "rem"
+      ],
+      "max-height": [
+        "none",
+        "100%",
+        "100vh",
+        "px",
+        "rem"
+      ],
+      "margin": [
+        "0",
+        "auto",
+        "0 auto",
+        "8px",
+        "16px",
+        "24px",
+        "1rem",
+        "2rem"
+      ],
+      "margin-top_right_bottom_left": [
+        "0",
+        "auto",
+        "px",
+        "rem",
+        "%"
+      ],
+      "padding": [
+        "0",
+        "8px",
+        "16px",
+        "24px",
+        "32px",
+        "1rem",
+        "2rem"
+      ],
+      "padding-top_right_bottom_left": [
+        "0",
+        "px",
+        "rem",
+        "%"
+      ]
+    },
+    "typography": {
+      "font-family": [
+        "sans-serif",
+        "serif",
+        "monospace",
+        "'Inter', sans-serif",
+        "'Roboto', sans-serif",
+        "'Poppins', sans-serif",
+        "system-ui"
+      ],
+      "font-size": [
+        "12px",
+        "14px",
+        "16px",
+        "18px",
+        "24px",
+        "32px",
+        "48px",
+        "0.875rem",
+        "1rem",
+        "1.25rem",
+        "2rem",
+        "clamp(1.5rem, 4vw, 3rem)"
+      ],
+      "font-weight": [
+        "100",
+        "200",
+        "300",
+        "400",
+        "500",
+        "600",
+        "700",
+        "800",
+        "900",
+        "normal",
+        "bold"
+      ],
+      "font-style": [
+        "normal",
+        "italic",
+        "oblique"
+      ],
+      "line-height": [
+        "1",
+        "1.2",
+        "1.4",
+        "1.5",
+        "1.6",
+        "2",
+        "normal"
+      ],
+      "letter-spacing": [
+        "normal",
+        "-0.05em",
+        "-0.02em",
+        "0.05em",
+        "0.1em",
+        "2px"
+      ],
+      "text-align": [
+        "left",
+        "right",
+        "center",
+        "justify",
+        "start",
+        "end"
+      ],
+      "text-decoration": [
+        "none",
+        "underline",
+        "overline",
+        "line-through"
+      ],
+      "text-transform": [
+        "none",
+        "uppercase",
+        "lowercase",
+        "capitalize"
+      ],
+      "text-overflow": [
+        "clip",
+        "ellipsis"
+      ],
+      "white-space": [
+        "normal",
+        "nowrap",
+        "pre",
+        "pre-wrap",
+        "pre-line"
+      ],
+      "word-break": [
+        "normal",
+        "break-all",
+        "keep-all",
+        "break-word"
+      ],
+      "text-shadow": [
+        "none",
+        "1px 1px 2px rgba(0,0,0,0.3)",
+        "0 4px 12px rgba(0,0,0,0.5)"
+      ]
+    },
+    "colors_and_backgrounds": {
+      "color": [
+        "inherit",
+        "currentColor",
+        "#000000",
+        "#ffffff",
+        "#333333",
+        "rgb()",
+        "rgba()",
+        "hsl()",
+        "hsla()",
+        "var(--text-color)"
+      ],
+      "background-color": [
+        "transparent",
+        "#ffffff",
+        "#000000",
+        "#f8fafc",
+        "#0f172a",
+        "rgba()",
+        "var(--bg-color)"
+      ],
+      "background-image": [
+        "none",
+        "url('image.jpg')",
+        "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+        "radial-gradient(circle, #fff, #000)"
+      ],
+      "background-size": [
+        "auto",
+        "cover",
+        "contain",
+        "100% 100%"
+      ],
+      "background-position": [
+        "center",
+        "top",
+        "bottom",
+        "left",
+        "right",
+        "center center"
+      ],
+      "background-repeat": [
+        "repeat",
+        "no-repeat",
+        "repeat-x",
+        "repeat-y"
+      ],
+      "background-attachment": [
+        "scroll",
+        "fixed",
+        "local"
+      ],
+      "background-clip": [
+        "border-box",
+        "padding-box",
+        "content-box",
+        "text"
+      ],
+      "opacity": [
+        "0",
+        "0.25",
+        "0.5",
+        "0.75",
+        "0.9",
+        "1"
+      ],
+      "mix-blend-mode": [
+        "normal",
+        "multiply",
+        "screen",
+        "overlay",
+        "darken",
+        "lighten"
+      ]
+    },
+    "borders_and_shadows": {
+      "border": [
+        "none",
+        "1px solid #e2e8f0",
+        "2px solid #000000",
+        "1px dashed #ccc"
+      ],
+      "border-width": [
+        "0",
+        "1px",
+        "2px",
+        "4px"
+      ],
+      "border-style": [
+        "none",
+        "solid",
+        "dashed",
+        "dotted",
+        "double",
+        "groove"
+      ],
+      "border-color": [
+        "transparent",
+        "currentColor",
+        "#e2e8f0",
+        "#3b82f6"
+      ],
+      "border-radius": [
+        "0",
+        "4px",
+        "8px",
+        "12px",
+        "16px",
+        "24px",
+        "50%",
+        "9999px"
+      ],
+      "outline": [
+        "none",
+        "2px solid #3b82f6",
+        "2px dashed currentColor"
+      ],
+      "outline-offset": [
+        "0",
+        "2px",
+        "4px"
+      ],
+      "box-shadow": [
+        "none",
+        "0 1px 3px rgba(0,0,0,0.12)",
+        "0 4px 6px -1px rgba(0,0,0,0.1)",
+        "0 10px 15px -3px rgba(0,0,0,0.1)",
+        "0 20px 25px -5px rgba(0,0,0,0.1)",
+        "inset 0 2px 4px rgba(0,0,0,0.06)"
+      ]
+    },
+    "transforms_transitions_animations": {
+      "transform": [
+        "none",
+        "translateX(10px)",
+        "translateY(-5px)",
+        "translate(-50%, -50%)",
+        "scale(1.05)",
+        "scale(0.95)",
+        "rotate(45deg)",
+        "rotate(180deg)",
+        "skewX(10deg)",
+        "skewY(10deg)"
+      ],
+      "transform-origin": [
+        "center",
+        "top left",
+        "top right",
+        "bottom left",
+        "bottom right"
+      ],
+      "transition": [
+        "none",
+        "all 0.2s ease",
+        "all 0.3s ease-in-out",
+        "transform 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+        "opacity 0.3s ease"
+      ],
+      "transition-property": [
+        "all",
+        "none",
+        "transform",
+        "opacity",
+        "background-color",
+        "color"
+      ],
+      "transition-duration": [
+        "0s",
+        "0.15s",
+        "0.3s",
+        "0.5s",
+        "1s"
+      ],
+      "transition-timing-function": [
+        "ease",
+        "linear",
+        "ease-in",
+        "ease-out",
+        "ease-in-out",
+        "cubic-bezier(0.4, 0, 0.2, 1)"
+      ],
+      "animation": [
+        "none",
+        "fadeIn 0.5s ease forwards",
+        "spin 1s linear infinite",
+        "bounce 1s infinite",
+        "pulse 2s infinite"
+      ],
+      "animation-name": [
+        "fadeIn",
+        "slideUp",
+        "spin",
+        "pulse",
+        "bounce"
+      ],
+      "animation-duration": [
+        "0.3s",
+        "0.5s",
+        "1s",
+        "2s"
+      ],
+      "animation-iteration-count": [
+        "1",
+        "2",
+        "infinite"
+      ],
+      "animation-fill-mode": [
+        "none",
+        "forwards",
+        "backwards",
+        "both"
+      ]
+    },
+    "filters_and_effects": {
+      "filter": [
+        "none",
+        "blur(4px)",
+        "brightness(1.1)",
+        "contrast(1.2)",
+        "grayscale(100%)",
+        "drop-shadow(0 4px 6px rgba(0,0,0,0.2))"
+      ],
+      "backdrop-filter": [
+        "none",
+        "blur(10px)",
+        "blur(16px) saturate(180%)"
+      ],
+      "clip-path": [
+        "none",
+        "circle(50% at 50% 50%)",
+        "polygon(0 0, 100% 0, 100% 85%, 0 100%)"
+      ]
+    },
+    "interactivity_and_scroll": {
+      "cursor": [
+        "auto",
+        "default",
+        "pointer",
+        "text",
+        "move",
+        "not-allowed",
+        "grab",
+        "grabbing",
+        "zoom-in"
+      ],
+      "pointer-events": [
+        "auto",
+        "none"
+      ],
+      "user-select": [
+        "auto",
+        "none",
+        "text",
+        "all"
+      ],
+      "scroll-behavior": [
+        "auto",
+        "smooth"
+      ],
+      "scroll-snap-type": [
+        "none",
+        "x mandatory",
+        "y mandatory",
+        "y proximity"
+      ],
+      "scroll-snap-align": [
+        "none",
+        "start",
+        "center",
+        "end"
+      ],
+      "object-fit": [
+        "fill",
+        "contain",
+        "cover",
+        "none",
+        "scale-down"
+      ],
+      "object-position": [
+        "center",
+        "top",
+        "bottom",
+        "left",
+        "right"
+      ]
+    },
+    "selectors_and_pseudo": {
+      "pseudo_classes": [
+        ":hover",
+        ":focus",
+        ":focus-visible",
+        ":active",
+        ":disabled",
+        ":checked",
+        ":first-child",
+        ":last-child",
+        ":nth-child(odd)",
+        ":nth-child(even)",
+        ":not()",
+        ":has()"
+      ],
+      "pseudo_elements": [
+        "::before",
+        "::after",
+        "::placeholder",
+        "::selection",
+        "::first-letter",
+        "::first-line",
+        "::backdrop"
+      ],
+      "media_queries": [
+        "@media (max-width: 640px)",
+        "@media (max-width: 768px)",
+        "@media (max-width: 1024px)",
+        "@media (min-width: 1280px)",
+        "@media (prefers-color-scheme: dark)",
+        "@media (prefers-reduced-motion: reduce)"
+      ]
+    }
+  },
+  "javascript_features": {
+    "dom_selection_and_manipulation": [
+      {
+        "method": "document.getElementById(id)",
+        "description": "Select single element by ID",
+        "category": "selection"
+      },
+      {
+        "method": "document.querySelector(selector)",
+        "description": "Select first element matching CSS selector",
+        "category": "selection"
+      },
+      {
+        "method": "document.querySelectorAll(selector)",
+        "description": "Select all elements matching CSS selector (NodeList)",
+        "category": "selection"
+      },
+      {
+        "method": "document.createElement(tagName)",
+        "description": "Create a new HTML element node",
+        "category": "creation"
+      },
+      {
+        "method": "element.appendChild(child)",
+        "description": "Append a child node to an element",
+        "category": "insertion"
+      },
+      {
+        "method": "element.append(...nodes)",
+        "description": "Insert nodes or strings after last child",
+        "category": "insertion"
+      },
+      {
+        "method": "element.prepend(...nodes)",
+        "description": "Insert nodes or strings before first child",
+        "category": "insertion"
+      },
+      {
+        "method": "element.insertAdjacentHTML(position, html)",
+        "description": "Parse HTML string and insert at beforebegin/afterbegin/beforeend/afterend",
+        "category": "insertion"
+      },
+      {
+        "method": "element.remove()",
+        "description": "Remove element from the DOM",
+        "category": "removal"
+      },
+      {
+        "method": "element.innerHTML",
+        "description": "Get or set HTML markup inside element",
+        "category": "content"
+      },
+      {
+        "method": "element.textContent",
+        "description": "Get or set raw text content of element",
+        "category": "content"
+      },
+      {
+        "method": "element.setAttribute(name, value)",
+        "description": "Set attribute value on element",
+        "category": "attributes"
+      },
+      {
+        "method": "element.getAttribute(name)",
+        "description": "Get attribute value from element",
+        "category": "attributes"
+      },
+      {
+        "method": "element.removeAttribute(name)",
+        "description": "Remove attribute from element",
+        "category": "attributes"
+      },
+      {
+        "method": "element.dataset",
+        "description": "Access custom data-* attributes",
+        "category": "attributes"
+      },
+      {
+        "method": "element.classList.add(cls)",
+        "description": "Add CSS class",
+        "category": "classes"
+      },
+      {
+        "method": "element.classList.remove(cls)",
+        "description": "Remove CSS class",
+        "category": "classes"
+      },
+      {
+        "method": "element.classList.toggle(cls)",
+        "description": "Toggle CSS class on/off",
+        "category": "classes"
+      },
+      {
+        "method": "element.classList.contains(cls)",
+        "description": "Check if element has CSS class",
+        "category": "classes"
+      },
+      {
+        "method": "element.style.property",
+        "description": "Set inline CSS style property",
+        "category": "styling"
+      },
+      {
+        "method": "window.getComputedStyle(element)",
+        "description": "Get resolved CSS styles of an element",
+        "category": "styling"
+      }
+    ],
+    "events": {
+      "mouse_events": [
+        "click",
+        "dblclick",
+        "mousedown",
+        "mouseup",
+        "mousemove",
+        "mouseenter",
+        "mouseleave",
+        "mouseover",
+        "mouseout",
+        "contextmenu"
+      ],
+      "keyboard_events": [
+        "keydown",
+        "keyup",
+        "keypress"
+      ],
+      "form_events": [
+        "submit",
+        "input",
+        "change",
+        "focus",
+        "blur",
+        "focusin",
+        "focusout",
+        "reset",
+        "invalid"
+      ],
+      "touch_and_pointer_events": [
+        "touchstart",
+        "touchmove",
+        "touchend",
+        "touchcancel",
+        "pointerdown",
+        "pointermove",
+        "pointerup"
+      ],
+      "window_and_document_events": [
+        "DOMContentLoaded",
+        "load",
+        "resize",
+        "scroll",
+        "beforeunload",
+        "hashchange",
+        "popstate",
+        "online",
+        "offline"
+      ],
+      "drag_and_drop_events": [
+        "dragstart",
+        "drag",
+        "dragenter",
+        "dragover",
+        "dragleave",
+        "drop",
+        "dragend"
+      ],
+      "media_events": [
+        "play",
+        "pause",
+        "ended",
+        "timeupdate",
+        "volumechange",
+        "loadeddata"
+      ],
+      "event_methods": [
+        "element.addEventListener(type, handler, options)",
+        "element.removeEventListener(type, handler)",
+        "event.preventDefault()",
+        "event.stopPropagation()"
+      ]
+    },
+    "web_speech_and_voice_apis": [
+      {
+        "api": "SpeechRecognition / webkitSpeechRecognition",
+        "description": "Converts spoken audio into text transcripts in real time",
+        "properties": [
+          "continuous",
+          "interimResults",
+          "lang",
+          "maxAlternatives"
+        ],
+        "events": [
+          "onstart",
+          "onresult",
+          "onerror",
+          "onend",
+          "onspeechstart",
+          "onspeechend"
+        ],
+        "methods": [
+          "start()",
+          "stop()",
+          "abort()"
+        ]
+      },
+      {
+        "api": "window.speechSynthesis",
+        "description": "Text-to-Speech (TTS) engine for voice assistant spoken feedback",
+        "methods": [
+          "speak(utterance)",
+          "cancel()",
+          "pause()",
+          "resume()",
+          "getVoices()"
+        ],
+        "utterance_properties": [
+          "text",
+          "voice",
+          "rate",
+          "pitch",
+          "volume",
+          "lang"
+        ]
+      },
+      {
+        "api": "navigator.mediaDevices.getUserMedia({ audio: true })",
+        "description": "Captures raw microphone audio stream for custom processing or visualization",
+        "related_apis": [
+          "AudioContext",
+          "AnalyserNode",
+          "MediaRecorder"
+        ]
+      }
+    ],
+    "browser_and_web_apis": [
+      {
+        "api": "fetch(url, options)",
+        "description": "Modern Promise-based HTTP network requests"
+      },
+      {
+        "api": "localStorage",
+        "description": "Persistent key-value browser storage (setItem, getItem, removeItem, clear)"
+      },
+      {
+        "api": "sessionStorage",
+        "description": "Session-scoped key-value browser storage"
+      },
+      {
+        "api": "navigator.clipboard",
+        "description": "Read and write text/data to system clipboard (writeText, readText)"
+      },
+      {
+        "api": "IntersectionObserver",
+        "description": "Observe element visibility in viewport (lazy loading, scroll animations)"
+      },
+      {
+        "api": "MutationObserver",
+        "description": "Watch for changes to the DOM tree"
+      },
+      {
+        "api": "ResizeObserver",
+        "description": "Observe changes to an element's dimensions"
+      },
+      {
+        "api": "URL / URLSearchParams",
+        "description": "Parse and manipulate URLs and query strings"
+      },
+      {
+        "api": "History API",
+        "description": "Manage browser session history (history.pushState, replaceState)"
+      },
+      {
+        "api": "Geolocation API",
+        "description": "Access user geographical location (navigator.geolocation.getCurrentPosition)"
+      },
+      {
+        "api": "Canvas 2D / WebGL",
+        "description": "Render 2D/3D graphics and audio waveforms"
+      },
+      {
+        "api": "WebSockets",
+        "description": "Full-duplex real-time client-server communication"
+      }
+    ],
+    "modern_es6_plus_constructs": {
+      "variables": [
+        "const",
+        "let"
+      ],
+      "functions": [
+        "arrow functions (() => {})",
+        "default parameters",
+        "rest parameters (...args)",
+        "async / await",
+        "Promises (.then, .catch, .finally, Promise.all)"
+      ],
+      "data_structures": [
+        "Array",
+        "Object",
+        "Map",
+        "Set",
+        "WeakMap",
+        "WeakSet",
+        "JSON (JSON.parse, JSON.stringify)"
+      ],
+      "array_methods": [
+        "map()",
+        "filter()",
+        "reduce()",
+        "forEach()",
+        "find()",
+        "findIndex()",
+        "some()",
+        "every()",
+        "includes()",
+        "flat()",
+        "flatMap()",
+        "sort()",
+        "slice()",
+        "splice()"
+      ],
+      "object_and_destructuring": [
+        "Object destructuring ({ a, b })",
+        "Array destructuring ([x, y])",
+        "Spread operator ({ ...obj, ...arr })",
+        "Optional chaining (obj?.prop)",
+        "Nullish coalescing (val ?? fallback)",
+        "Object.keys()",
+        "Object.values()",
+        "Object.entries()"
+      ],
+      "modules": [
+        "import { x } from './module.js'",
+        "export default",
+        "export const"
+      ]
+    }
+  },
+  "ui_component_presets": [
+    {
+      "component": "hero_section",
+      "voice_triggers": [
+        "add a hero section",
+        "create landing banner",
+        "add hero"
+      ],
+      "html": "<section class=\"hero\"><h1>Welcome to Our Site</h1><p>Build websites effortlessly with your voice.</p><button class=\"btn-primary\">Get Started</button></section>",
+      "css": ".hero { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 80px 20px; background: linear-gradient(135deg, #1e293b, #0f172a); color: #ffffff; }",
+      "js": "document.querySelector('.hero .btn-primary')?.addEventListener('click', () => console.log('Hero CTA clicked'));"
+    },
+    {
+      "component": "navbar",
+      "voice_triggers": [
+        "add a navbar",
+        "create navigation bar",
+        "add top menu"
+      ],
+      "html": "<nav class=\"navbar\"><a href=\"#\" class=\"logo\">Brand</a><ul class=\"nav-links\"><li><a href=\"#home\">Home</a></li><li><a href=\"#features\">Features</a></li><li><a href=\"#contact\">Contact</a></li></ul></nav>",
+      "css": ".navbar { display: flex; justify-content: space-between; align-items: center; padding: 16px 32px; background: #ffffff; box-shadow: 0 2px 8px rgba(0,0,0,0.08); } .nav-links { display: flex; gap: 24px; list-style: none; }",
+      "js": ""
+    },
+    {
+      "component": "card_grid",
+      "voice_triggers": [
+        "add feature cards",
+        "create card grid",
+        "add 3 cards"
+      ],
+      "html": "<section class=\"card-grid\"><div class=\"card\"><h3>Feature One</h3><p>Description here.</p></div><div class=\"card\"><h3>Feature Two</h3><p>Description here.</p></div><div class=\"card\"><h3>Feature Three</h3><p>Description here.</p></div></section>",
+      "css": ".card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px; padding: 48px 32px; } .card { padding: 24px; border-radius: 12px; background: #fff; box-shadow: 0 4px 12px rgba(0,0,0,0.08); }",
+      "js": ""
+    },
+    {
+      "component": "contact_form",
+      "voice_triggers": [
+        "add contact form",
+        "create a form",
+        "add signup form"
+      ],
+      "html": "<form class=\"contact-form\"><label for=\"name\">Name</label><input id=\"name\" type=\"text\" required /><label for=\"email\">Email</label><input id=\"email\" type=\"email\" required /><label for=\"msg\">Message</label><textarea id=\"msg\" rows=\"4\" required></textarea><button type=\"submit\">Send</button></form>",
+      "css": ".contact-form { display: flex; flex-direction: column; gap: 12px; max-width: 480px; margin: 0 auto; padding: 24px; } .contact-form input, .contact-form textarea { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; }",
+      "js": "document.querySelector('.contact-form')?.addEventListener('submit', (e) => { e.preventDefault(); alert('Form submitted!'); });"
+    },
+    {
+      "component": "modal_dialog",
+      "voice_triggers": [
+        "add a modal",
+        "create popup dialog"
+      ],
+      "html": "<dialog id=\"app-modal\" class=\"modal\"><h2>Modal Title</h2><p>Modal content goes here.</p><button id=\"close-modal\">Close</button></dialog>",
+      "css": ".modal { border: none; border-radius: 12px; padding: 24px; max-width: 400px; box-shadow: 0 20px 25px rgba(0,0,0,0.2); } .modal::backdrop { background: rgba(0,0,0,0.5); }",
+      "js": "const modal = document.getElementById('app-modal'); document.getElementById('close-modal')?.addEventListener('click', () => modal.close());"
+    }
+  ]
+}
