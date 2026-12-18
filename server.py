@@ -17,6 +17,7 @@ from urllib.parse import unquote, urlsplit
 from google import genai
 
 BASE_DIR = Path(__file__).resolve().parent
+PUBLIC_DIR = BASE_DIR / "public"
 KB_PATH = BASE_DIR / "voice_website_builder_reference.json"
 MODEL_ID = "gemini-3.5-flash-lite"
 MAX_BODY_BYTES = 1_000_000
@@ -101,8 +102,8 @@ def is_allowed_static_path(url_path: str) -> bool:
     parts = posix_path.parts
     if ".." in parts or any(part.startswith(".") for part in parts):
         return False
-    resolved = (BASE_DIR / clean.lstrip("/")).resolve()
-    canvas_root = (BASE_DIR / "canvas").resolve()
+    resolved = (PUBLIC_DIR / clean.lstrip("/")).resolve()
+    canvas_root = (PUBLIC_DIR / "canvas").resolve()
     try:
         resolved.relative_to(canvas_root)
     except ValueError:
@@ -262,7 +263,8 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
-        super().__init__(*args, directory=str(BASE_DIR), **kwargs)
+        kwargs.setdefault("directory", str(PUBLIC_DIR))
+        super().__init__(*args, **kwargs)
 
     def send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
         body = json.dumps(payload).encode("utf-8")
@@ -399,6 +401,10 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
                 HTTPStatus.BAD_GATEWAY,
                 {"error": f"Gemini API request failed ({type(exc).__name__}). Check API key and network."},
             )
+
+
+# Exported top-level handler for Vercel's Python runtime.
+handler = VoiceBuilderHandler
 
 
 def main() -> None:

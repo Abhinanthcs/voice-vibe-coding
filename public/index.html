@@ -31,23 +31,23 @@
   <aside class="sidebar">
     <div class="sidebar-header">
       <div class="brand-row">
-        <svg class="atelier-emblem" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-          <path
-            d="M24 7 C35 7, 43 16, 41 26 C39 36, 30 42, 19 40 C9 38, 6 27, 9 18 C12 10, 17 7, 24 7 Z"
-            stroke="#e8b866"
-            stroke-width="1.6"
-          />
-          <ellipse cx="24" cy="24" rx="11" ry="6.5" stroke="#6ec1c2" stroke-width="1.5" />
-          <circle cx="24" cy="24" r="3" fill="#e8b866" />
-          <path d="M24 27 L24 44" stroke="#d96846" stroke-width="1.4" stroke-linecap="round" />
-        </svg>
+        <!-- <svg class="atelier-emblem" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+            <path
+              d="M14 9 L19 19 L29 19 L34 9 L36 27 C36 34, 30 39, 24 41 C18 39, 12 34, 12 27 Z"
+              stroke="#e8b866"
+              stroke-width="1.6"
+              stroke-linejoin="round"
+            />
+            <path d="M18 27 V24 M24 31 V22 M30 27 V24" stroke="#6ec1c2" stroke-width="1.8" stroke-linecap="round" />
+            <circle cx="24" cy="34" r="1.5" fill="#d96846" />
+          </svg> -->
         <div>
-          <span class="atelier-kicker">Surrealist Atelier</span>
-          <h2>Voice Site Builder</h2>
+          <span class="atelier-kicker">Sonic Architecture</span>
+          <h2>Vocal Canvas</h2>
         </div>
       </div>
       <div class="meta-row">
-        <span class="model-badge" id="modelBadge">gemini-3.5-flash-lite</span>
+        <span class="model-badge" id="modelBadge">CS</span>
         <select id="langSelect" class="lang-select" aria-label="Speech recognition language">
           <option value="en-US">EN (US)</option>
           <option value="en-GB">EN (UK)</option>
@@ -71,7 +71,7 @@
 
     <div id="status" class="status" role="status" aria-live="polite">Idle — click Start Mic</div>
 
-    <div id="apiKeySection" class="api-key-section">
+    <!-- <div id="apiKeySection" class="api-key-section">
       <label class="field-label" for="apiKeyInput">
         Gemini API Key <span id="keyStatus" class="key-status"></span>
       </label>
@@ -81,7 +81,7 @@
         placeholder="Paste Gemini API key (or set GEMINI_API_KEY)"
         autocomplete="off"
       />
-    </div>
+    </div> -->
 
     <div class="prompt-row">
       <input
@@ -94,13 +94,13 @@
       <button id="cancelBtn" class="btn btn-stop" type="button" hidden>Cancel</button>
     </div>
 
-    <div class="hints">
+    <!-- <div class="hints">
       <strong>Try saying or typing:</strong><br />
       &bull; "Create a surreal art gallery with floating cards"<br />
       &bull; "Add a hero section with golden twilight tones"<br />
       &bull; "Add a contact form with smooth animations"<br />
       &bull; Voice commands: <em>"undo"</em>, <em>"redo"</em>, <em>"clear page"</em>, <em>"export html"</em>
-    </div>
+    </div> -->
 
     <ul id="log" class="log" aria-label="Activity log"></ul>
   </aside>
@@ -117,12 +117,12 @@
           <button class="tab-btn" data-view="preview" role="tab" aria-selected="false" type="button">Preview</button>
           <button class="tab-btn" data-view="code" role="tab" aria-selected="false" type="button">Code</button>
         </div>
-        <div class="viewport-tabs" role="group" aria-label="Preview viewport size">
+        <!-- <div class="viewport-tabs" role="group" aria-label="Preview viewport size">
           <button class="viewport-btn active" data-viewport="desktop" type="button" title="Full width">Desktop</button>
           <button class="viewport-btn" data-viewport="tablet" type="button" title="768px width">Tablet</button>
           <button class="viewport-btn" data-viewport="mobile" type="button" title="390px width">Mobile</button>
-        </div>
-        <button id="copyCodeBtn" class="btn btn-secondary btn-sm" type="button" disabled>Copy HTML</button>
+        </div> -->
+        <!-- <button id="copyCodeBtn" class="btn btn-secondary btn-sm" type="button" disabled>Copy HTML</button> -->
       </div>
     </div>
 

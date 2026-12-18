@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from http.server import ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from types import SimpleNamespace
 import threading
@@ -131,6 +131,9 @@ class ServerHttpTests(unittest.TestCase):
                 self.assertEqual(body["interactionId"], "int-123")
                 self.assertIn("<h1>Dream</h1>", body["html"])
             mock_get_client.assert_called_once_with("client-override-key")
+
+    def test_exports_vercel_handler(self) -> None:
+        self.assertTrue(issubclass(server.handler, BaseHTTPRequestHandler))
 
 
 if __name__ == "__main__":
