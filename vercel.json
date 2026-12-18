@@ -3,7 +3,7 @@
   "functions": {
     "server.py": {
       "maxDuration": 60,
-      "excludeFiles": "{tests/**,.env,.env.example,README.md}"
+      "excludeFiles": "{tests/**,.env,.env.example,README.md,.git/**,.github/**}"
     }
   }
 }
