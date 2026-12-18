@@ -408,9 +408,10 @@ handler = VoiceBuilderHandler
 
 
 def main() -> None:
-    port = int(os.environ.get("PORT", "8000"))
-    server = ThreadingHTTPServer(("127.0.0.1", port), VoiceBuilderHandler)
-    print(f"Voice Website Builder running at http://127.0.0.1:{port}")
+    port = int(os.environ.get("PORT", "8080"))
+    host = os.environ.get("HOST", "0.0.0.0")
+    server = ThreadingHTTPServer((host, port), VoiceBuilderHandler)
+    print(f"Voice Website Builder running at http://{host}:{port}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
