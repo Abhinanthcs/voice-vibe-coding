@@ -91,10 +91,11 @@ function setStatus(text, mode = "default") {
 }
 
 function getClientApiKey() {
-  return apiKeyInput.value.trim();
+  return apiKeyInput?.value.trim() || "";
 }
 
 function updateKeyStatus() {
+  if (!keyStatusEl) return;
   const hasClientKey = Boolean(getClientApiKey());
   if (hasServerKey) {
     keyStatusEl.textContent = hasClientKey ? "Custom key override" : "Server key active";
@@ -139,7 +140,7 @@ function renderOutput() {
   undoBtn.disabled = history.length === 0;
   redoBtn.disabled = redoStack.length === 0;
   exportBtn.disabled = !hasHtml;
-  copyCodeBtn.disabled = !hasCode;
+  if (copyCodeBtn) copyCodeBtn.disabled = !hasCode;
   persistSession();
 }
 
@@ -224,12 +225,12 @@ async function checkServerHealth() {
     if (data.model) {
       modelBadgeEl.textContent = data.model;
     }
-    if (hasServerKey) {
+    if (hasServerKey && apiKeyInput) {
       apiKeyInput.placeholder = "Using server GEMINI_API_KEY (optional override)";
     }
     updateKeyStatus();
   } catch {
-    keyStatusEl.textContent = "Server offline";
+    if (keyStatusEl) keyStatusEl.textContent = "Server offline";
     setStatus("Backend offline — run python server.py", "error");
     logMessage("Start the Python server: python server.py (then open http://127.0.0.1:8000)", true);
   }
@@ -397,20 +398,22 @@ if (!speech) {
   if (langSelect) langSelect.disabled = true;
 }
 
-const savedKey = sessionStorage.getItem(API_KEY_STORAGE);
-if (savedKey) {
-  apiKeyInput.value = savedKey;
-}
-
-apiKeyInput.addEventListener("input", () => {
-  const val = apiKeyInput.value.trim();
-  if (val) {
-    sessionStorage.setItem(API_KEY_STORAGE, val);
-  } else {
-    sessionStorage.removeItem(API_KEY_STORAGE);
+if (apiKeyInput) {
+  const savedKey = sessionStorage.getItem(API_KEY_STORAGE);
+  if (savedKey) {
+    apiKeyInput.value = savedKey;
   }
-  updateKeyStatus();
-});
+
+  apiKeyInput.addEventListener("input", () => {
+    const val = apiKeyInput.value.trim();
+    if (val) {
+      sessionStorage.setItem(API_KEY_STORAGE, val);
+    } else {
+      sessionStorage.removeItem(API_KEY_STORAGE);
+    }
+    updateKeyStatus();
+  });
+}
 
 langSelect?.addEventListener("change", () => {
   speech?.setLang(langSelect.value);
@@ -427,7 +430,7 @@ cancelBtn.addEventListener("click", () => {
   activeAbortController?.abort();
 });
 
-copyCodeBtn.addEventListener("click", async () => {
+copyCodeBtn?.addEventListener("click", async () => {
   const codeToCopy = currentState.html || currentState.output;
   if (!codeToCopy) return;
   try {
