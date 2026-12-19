@@ -1,0 +1,19 @@
+Here are practical future enhancements tailored to your current codebase:
+
+1. Voice & Audio Experience
+Cross-browser mic fallback (MediaRecorder + Gemini audio / STT): speech.js relies on the browser Web Speech API (SpeechRecognition / webkitSpeechRecognition), which does not work in Firefox and is blocked in Brave. Recording audio with MediaRecorder and transcribing via backend/Gemini would make voice input work across browsers.
+Live microphone level meter / waveform: Use Web Audio API (AnalyserNode) to display real-time audio input levels so users know immediately if their mic is muted or picking up noise.
+Expanded voice commands & push-to-talk: app.js currently handles undo, redo, clear, export, and stop listening. You can add voice commands for view switching ("show code", "split view"), viewport sizing ("mobile view"), or a hold-to-talk shortcut (e.g., holding Space) to prevent accidental background speech from triggering prompts.
+2. AI Generation & Iterative Editing
+Streaming responses: server.py waits for the full Gemini response before sending JSON back. Streaming chunks via Server-Sent Events (SSE) would reduce perceived latency and show generated HTML/CSS live.
+Click-to-edit specific elements: Allow users to click an element in #previewFrame (or highlight lines in #outputCode) and speak targeted edits (e.g., "change this header font and color") rather than regenerating the whole document.
+Starter templates & model selector: MODEL_ID is currently fixed to "gemini-3.5-flash-lite" in server.py. Letting users pick a model tier or starter layout (landing page, portfolio, dashboard, form) can speed up first-draft quality.
+3. Preview, Workspace & Export
+Re-enable commented-out UI controls: public/index.html already has markup (commented out) for Desktop/Tablet/Mobile viewport toggles, the Copy HTML button (#copyCodeBtn), prompt hints, and an optional user-supplied Gemini API Key field (#apiKeySection), most of which already have wiring in app.js.
+Editable code pane with live preview sync: Turn #outputCode (public/index.html) from a static <pre> into an editable code editor (e.g., CodeMirror) so users can fine-tune AI output manually.
+Multi-project library & ZIP export: app.js persists only one active session in localStorage, and exporter.js downloads a single exported-page.html. You could support multiple saved projects, visual version history, and exporting a ZIP split into index.html, styles.css, and script.js.
+4. Backend, Security & Testing
+Rate limiting & quota protection: On a public deployment, /api/chat in server.py currently has no rate limit or user authentication, meaning anyone could consume your GEMINI_API_KEY quota. Adding per-IP rate limiting (or requiring a user-provided key / login) protects your server key.
+Production ASGI/WSGI server: Replacing Python's built-in ThreadingHTTPServer in server.py with FastAPI + Uvicorn (or Gunicorn) gives better concurrency, request timeouts, and streaming support.
+Frontend/E2E tests: tests/test_server.py tests the Python backend thoroughly, but adding browser tests (e.g., Playwright) would automatically catch missing DOM IDs or broken click handlers in public/index.html and app.js.
+Complete Vercel rewrite rules (if targeting Vercel): Add an explicit /api/(.*) → /server.py rewrite in vercel.json so API requests route cleanly alongside static files in public/.
