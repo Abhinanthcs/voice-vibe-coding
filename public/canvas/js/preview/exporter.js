@@ -608,17 +608,52 @@ export function buildProjectFiles(generatedHtml = "") {
 }
 
 /**
- * Package the multi-page project structure into vocal-canvas-site.zip using JSZip.
+ * Derive a clean slug filename from the generated HTML's <title> or first <h1>.
+ * Falls back to "vocal-canvas-site" when no meaningful name is found.
+ * @param {string} [htmlContent=""]
+ * @returns {string}
+ */
+export function deriveSiteSlug(htmlContent = "") {
+  const html = String(htmlContent || "");
+  if (!html.trim()) return "vocal-canvas-site";
+
+  let rawName = "";
+  const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (titleMatch) {
+    rawName = titleMatch[1].replace(/<[^>]+>/g, "").trim();
+  }
+
+  // Ignore generic default titles and try the first <h1>
+  if (!rawName || /^(generated page|document|untitled|index)$/i.test(rawName)) {
+    const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+    if (h1Match) {
+      rawName = h1Match[1].replace(/<[^>]+>/g, "").trim();
+    }
+  }
+
+  const slug = rawName
+    .toLowerCase()
+    .replace(/&[a-z0-9#]+;/gi, " ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48);
+
+  return slug || "vocal-canvas-site";
+}
+
+/**
+ * Package the multi-page project structure into <website-name>.zip using JSZip.
  * @param {string} [generatedHtml=""]
- * @param {string} [zipName="vocal-canvas-site.zip"]
+ * @param {string} [zipName]
  * @returns {Promise<{ fileCount: number, zipName: string }>}
  */
-export async function exportProjectZip(generatedHtml = "", zipName = "vocal-canvas-site.zip") {
+export async function exportProjectZip(generatedHtml = "", zipName) {
   const JSZipLib = window.JSZip;
   if (!JSZipLib) {
     throw new Error("JSZip library not loaded. Check internet connection for jsDelivr CDN.");
   }
 
+  const resolvedZipName = zipName || `${deriveSiteSlug(generatedHtml)}.zip`;
   const zip = new JSZipLib();
   const files = buildProjectFiles(generatedHtml);
   const paths = Object.keys(files);
@@ -628,6 +663,6 @@ export async function exportProjectZip(generatedHtml = "", zipName = "vocal-canv
   }
 
   const blob = await zip.generateAsync({ type: "blob" });
-  triggerBlobDownload(blob, zipName);
-  return { fileCount: paths.length, zipName };
+  triggerBlobDownload(blob, resolvedZipName);
+  return { fileCount: paths.length, zipName: resolvedZipName };
 }

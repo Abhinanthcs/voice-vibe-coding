@@ -96,18 +96,16 @@ function initHeroActions() {
 function initWorkspaceChrome() {
   if (!workspace || !workspaceHeader || !commandDockWrapper) return;
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        const visible = entry.isIntersecting;
-        workspaceHeader.classList.toggle("chrome-visible", visible);
-        commandDockWrapper.classList.toggle("chrome-visible", visible);
-      });
-    },
-    { threshold: 0.25 }
-  );
+  function updateChromeVisibility() {
+    const rect = workspace.getBoundingClientRect();
+    const visible = rect.top < window.innerHeight * 0.85 && rect.bottom > 60;
+    workspaceHeader.classList.toggle("chrome-visible", visible);
+    commandDockWrapper.classList.toggle("chrome-visible", visible);
+  }
 
-  observer.observe(workspace);
+  updateChromeVisibility();
+  window.addEventListener("scroll", updateChromeVisibility, { passive: true });
+  window.addEventListener("resize", updateChromeVisibility, { passive: true });
 }
 
 function setCodeDrawerOpen(open) {
@@ -334,7 +332,7 @@ function performClear() {
 
 async function performExport() {
   try {
-    setStatus("Packaging vocal-canvas-site.zip…", "default", { persist: true });
+    setStatus("Packaging site .zip…", "default", { persist: true });
     const { fileCount, zipName } = await exportProjectZip(currentState.html || "");
     logMessage(`Exported ${zipName} (${fileCount} files)`);
     setStatus(`Exported ${zipName} (${fileCount} files)`);
