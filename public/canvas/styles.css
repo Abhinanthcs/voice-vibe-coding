@@ -15,6 +15,12 @@
 
 html,
 body {
+  display: block;
+  width: 100%;
+  min-height: 100%;
+  height: auto;
+  overflow-x: clip;
+  overflow-y: auto;
   background-color: var(--bg-void);
   color: var(--ink-ivory);
 }
