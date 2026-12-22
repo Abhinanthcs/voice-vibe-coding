@@ -1,5 +1,5 @@
-import { createSpeechController } from "./buttons/speech.js";
-import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js";
+import { createSpeechController } from "./buttons/speech.js?v=7";
+import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js?v=7";
 
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");

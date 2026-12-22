@@ -266,6 +266,12 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
         kwargs.setdefault("directory", str(PUBLIC_DIR))
         super().__init__(*args, **kwargs)
 
+    def end_headers(self) -> None:
+        clean_path = unquote(urlsplit(self.path).path).lower()
+        if clean_path in ("/", "/index.html") or clean_path.endswith((".html", ".css", ".js", ".mjs")):
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
+
     def send_json(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
         body = json.dumps(payload).encode("utf-8")
         self.send_response(status)
