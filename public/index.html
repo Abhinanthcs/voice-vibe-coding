@@ -33,7 +33,7 @@
   />
   <!-- JSZip CDN for multi-page .zip export -->
   <script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js" defer></script>
-  <link rel="stylesheet" href="canvas/styles.css?v=5" />
+  <link rel="stylesheet" href="canvas/styles.css?v=6" />
 </head>
 <body class="block w-full min-h-screen bg-[#07070B] text-[#F6F3EA] font-sans antialiased selection:bg-[#D9FF00] selection:text-[#07070B] overflow-x-clip overflow-y-auto">
 
@@ -321,7 +321,7 @@
 
     <!-- 3. MINIMAL FLOATING TOP BAR -->
     <header
-      class="fixed top-0 inset-x-0 z-40 h-14 px-4 sm:px-6 flex items-center justify-between bg-[#07070B]/40 backdrop-blur-xl border-b border-[#F6F3EA]/10 transition-all duration-300 opacity-0 -translate-y-2 pointer-events-none"
+      class="absolute top-0 inset-x-0 z-40 h-14 px-4 sm:px-6 flex items-center justify-between bg-[#07070B]/40 backdrop-blur-xl border-b border-[#F6F3EA]/10"
       id="workspaceHeader"
     >
       <!-- Left: Logo + Title + Model Badge + Language Selector -->
@@ -549,7 +549,7 @@
       <!-- TOGGLEABLE RIGHT-SIDE CODE DRAWER WITH MULTI-PAGE FILE TREE -->
       <aside
         id="codePane"
-        class="code-drawer fixed top-14 right-0 bottom-0 z-50 w-full sm:w-[540px] md:w-[620px] flex flex-col bg-[#07070B]/85 backdrop-blur-2xl border-l border-[#F6F3EA]/10 shadow-2xl translate-x-full transition-transform duration-300 ease-out"
+        class="code-drawer absolute top-14 right-0 bottom-0 z-50 w-full sm:w-[540px] md:w-[620px] flex flex-col bg-[#07070B]/85 backdrop-blur-2xl border-l border-[#F6F3EA]/10 shadow-2xl translate-x-full transition-transform duration-300 ease-out"
         aria-label="Generated multi-page source code"
         aria-hidden="true"
       >
@@ -600,7 +600,7 @@
     <!-- 4. FLOATING BOTTOM COMMAND DOCK + AUTO-FADING TOAST -->
     <div
       id="commandDockWrapper"
-      class="fixed bottom-4 sm:bottom-6 inset-x-0 z-50 flex flex-col items-center gap-2.5 px-4 pointer-events-none transition-all duration-300 opacity-0 translate-y-4"
+      class="absolute bottom-4 sm:bottom-6 inset-x-0 z-50 flex flex-col items-center gap-2.5 px-4 pointer-events-none"
     >
       <!-- Single subtle floating toast notification (#status) -->
       <div
@@ -690,6 +690,6 @@
     <ul id="log" class="hidden" aria-label="Activity log"></ul>
   </section>
 
-  <script type="module" src="canvas/js/app.js?v=5"></script>
+  <script type="module" src="canvas/js/app.js?v=6"></script>
 </body>
 </html>

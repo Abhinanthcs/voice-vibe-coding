@@ -94,18 +94,9 @@ function initHeroActions() {
    2. WORKSPACE CHROME VISIBILITY & CODE DRAWER
    ========================================================= */
 function initWorkspaceChrome() {
-  if (!workspace || !workspaceHeader || !commandDockWrapper) return;
-
-  function updateChromeVisibility() {
-    const rect = workspace.getBoundingClientRect();
-    const visible = rect.top < window.innerHeight * 0.85 && rect.bottom > 60;
-    workspaceHeader.classList.toggle("chrome-visible", visible);
-    commandDockWrapper.classList.toggle("chrome-visible", visible);
-  }
-
-  updateChromeVisibility();
-  window.addEventListener("scroll", updateChromeVisibility, { passive: true });
-  window.addEventListener("resize", updateChromeVisibility, { passive: true });
+  // Header, code drawer, and bottom mic dock are positioned absolutely inside
+  // #vocal-workspace, so they are always visible inside the workspace without
+  // depending on scroll/opacity toggles.
 }
 
 function setCodeDrawerOpen(open) {
