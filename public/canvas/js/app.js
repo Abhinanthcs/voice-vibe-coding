@@ -1,5 +1,5 @@
 import { createSpeechController } from "./buttons/speech.js";
-import { downloadHtmlFile } from "./preview/exporter.js";
+import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js";
 
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");
@@ -37,7 +37,12 @@ const commandDockWrapper = document.getElementById("commandDockWrapper");
 const codePane = document.getElementById("codePane");
 const toggleCodeBtn = document.getElementById("toggleCodeBtn");
 const closeCodeBtn = document.getElementById("closeCodeBtn");
+const fileTreeEl = document.getElementById("fileTree");
+const activeFileLabel = document.getElementById("activeFileLabel");
 const promptChips = document.querySelectorAll(".prompt-chip");
+
+let activeFilePath = "public/studio/index.html";
+let currentProjectFiles = {};
 
 const API_KEY_STORAGE = "gemini_api_key";
 const SESSION_STORAGE = "voice_site_builder_session_v1";
@@ -231,10 +236,34 @@ function updateMicButtons(listening) {
   stopBtn.hidden = !listening;
 }
 
+function renderFileTree() {
+  if (!fileTreeEl) return;
+  const paths = Object.keys(currentProjectFiles);
+  fileTreeEl.innerHTML = "";
+  paths.forEach((path) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("role", "tab");
+    const isActive = path === activeFilePath;
+    btn.setAttribute("aria-selected", String(isActive));
+    btn.textContent = path.replace(/^public\//, "");
+    btn.title = path;
+    btn.className = isActive
+      ? "text-left whitespace-nowrap sm:whitespace-normal shrink-0 rounded-lg px-2.5 py-1.5 font-mono text-[11px] bg-[#D9FF00]/15 border border-[#D9FF00]/50 text-[#D9FF00]"
+      : "text-left whitespace-nowrap sm:whitespace-normal shrink-0 rounded-lg px-2.5 py-1.5 font-mono text-[11px] border border-transparent text-[#F6F3EA]/65 hover:text-[#F6F3EA] hover:bg-[#F6F3EA]/5";
+    btn.addEventListener("click", () => {
+      activeFilePath = path;
+      renderFileTree();
+      if (activeFileLabel) activeFileLabel.textContent = activeFilePath;
+      outputCode.textContent = currentProjectFiles[activeFilePath] || "";
+    });
+    fileTreeEl.appendChild(btn);
+  });
+}
+
 function renderOutput() {
   const hasHtml = Boolean(currentState.html && currentState.html.trim());
-  const codeText = hasHtml ? currentState.html : currentState.output;
-  const hasCode = Boolean(codeText && codeText.trim());
+  currentProjectFiles = buildProjectFiles(hasHtml ? currentState.html : "");
 
   if (hasHtml) {
     previewFrame.srcdoc = currentState.html;
@@ -246,14 +275,17 @@ function renderOutput() {
     emptyState.hidden = false;
   }
 
-  outputCode.textContent = hasCode
-    ? codeText
-    : "<!-- Generated HTML will appear here... -->";
+  if (!currentProjectFiles[activeFilePath]) {
+    activeFilePath = "public/studio/index.html";
+  }
+  renderFileTree();
+  if (activeFileLabel) activeFileLabel.textContent = activeFilePath;
+  outputCode.textContent = currentProjectFiles[activeFilePath] || "";
 
   undoBtn.disabled = history.length === 0;
   redoBtn.disabled = redoStack.length === 0;
-  exportBtn.disabled = !hasHtml;
-  if (copyCodeBtn) copyCodeBtn.disabled = !hasCode;
+  exportBtn.disabled = false;
+  if (copyCodeBtn) copyCodeBtn.disabled = false;
   persistSession();
 }
 
@@ -300,16 +332,19 @@ function performClear() {
   setStatus(isListening ? "Listening…" : "Cleared session", isListening ? "listening" : "default");
 }
 
-function performExport() {
-  if (!currentState.html) {
-    logMessage("Nothing to export yet.", true);
-    setStatus("Nothing to export yet", "error");
+async function performExport() {
+  try {
+    setStatus("Packaging vocal-canvas-site.zip…", "default", { persist: true });
+    const { fileCount, zipName } = await exportProjectZip(currentState.html || "");
+    logMessage(`Exported ${zipName} (${fileCount} files)`);
+    setStatus(`Exported ${zipName} (${fileCount} files)`);
+    return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logMessage(`ZIP export failed: ${msg}`, true);
+    setStatus(`Export failed: ${msg}`, "error");
     return false;
   }
-  downloadHtmlFile(currentState.html, "exported-page.html");
-  logMessage("Exported exported-page.html");
-  setStatus("Exported exported-page.html");
-  return true;
 }
 
 function handleLocalVoiceCommand(rawTranscript) {
@@ -574,13 +609,13 @@ cancelBtn.addEventListener("click", () => {
 });
 
 copyCodeBtn?.addEventListener("click", async () => {
-  const codeToCopy = currentState.html || currentState.output;
+  const codeToCopy = currentProjectFiles[activeFilePath] || currentState.html || currentState.output;
   if (!codeToCopy) return;
   try {
     await navigator.clipboard.writeText(codeToCopy);
     const prev = copyCodeBtn.textContent;
     copyCodeBtn.textContent = "Copied!";
-    setStatus("Copied HTML to clipboard");
+    setStatus(`Copied ${activeFilePath}`);
     setTimeout(() => {
       copyCodeBtn.textContent = prev;
     }, 1500);
