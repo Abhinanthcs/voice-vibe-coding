@@ -25,10 +25,57 @@ select option {
   color: #f6f3ea;
 }
 
-/* Hero kinetic typography transitions */
-.hero-stage {
-  will-change: opacity, transform;
-  transition: opacity 0.12s linear, transform 0.12s linear;
+/* Faint architectural vertical grid for Hero */
+.hero-arch-grid {
+  background-image:
+    linear-gradient(to right, rgba(246, 243, 234, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(246, 243, 234, 0.02) 1px, transparent 1px);
+  background-size: 96px 100%, 100% 96px;
+}
+
+.hero-col {
+  will-change: transform, opacity;
+}
+
+#heroContent {
+  will-change: transform, opacity;
+}
+
+/* Compact Hero live-style #D9FF00 waveform bars */
+.hero-waveform {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+}
+
+.hero-waveform span {
+  display: block;
+  width: 2.5px;
+  border-radius: 9999px;
+  background-color: var(--accent-volt);
+  animation: waveBar 1.05s ease-in-out infinite;
+}
+
+.hero-waveform span:nth-child(1) {
+  height: 7px;
+  animation-delay: 0s;
+}
+.hero-waveform span:nth-child(2) {
+  height: 16px;
+  animation-delay: 0.12s;
+}
+.hero-waveform span:nth-child(3) {
+  height: 11px;
+  animation-delay: 0.24s;
+}
+.hero-waveform span:nth-child(4) {
+  height: 18px;
+  animation-delay: 0.36s;
+}
+.hero-waveform span:nth-child(5) {
+  height: 9px;
+  animation-delay: 0.48s;
 }
 
 /* Workspace chrome revealed smoothly when entering #workspace */
@@ -236,7 +283,13 @@ select option {
   .ambient-halo,
   .volt-spinner,
   .mic-recording,
-  .waveform span {
+  .waveform span,
+  .hero-waveform span,
+  .hero-live-ping {
     animation: none;
+  }
+
+  html {
+    scroll-behavior: auto !important;
   }
 }

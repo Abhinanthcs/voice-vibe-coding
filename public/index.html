@@ -33,105 +33,289 @@
   />
   <link rel="stylesheet" href="canvas/styles.css" />
 </head>
-<body class="bg-[#07070B] text-[#F6F3EA] font-sans antialiased selection:bg-[#D9FF00] selection:text-[#07070B] overflow-x-hidden">
+<body class="bg-[#07070B] text-[#F6F3EA] font-sans antialiased selection:bg-[#D9FF00] selection:text-[#07070B] overflow-x-clip">
 
   <!-- =========================================================
-       1. FULL-SCREEN SCROLL-SCRUBBING HERO ANIMATION
+       1. RESPONSIVE GLASSMORPHIC HERO SECTION (NO IMAGES / CANVAS)
        ========================================================= -->
-  <section id="heroSection" class="relative w-full h-[350vh] bg-[#07070B]" aria-label="Vocal Canvas Introduction">
-    <div class="sticky top-0 left-0 w-screen h-screen overflow-hidden bg-[#07070B]">
-      <!-- High-DPI Scroll-Scrubbed Canvas -->
-      <canvas
-        id="heroCanvas"
-        class="block w-full h-full object-cover"
-        aria-hidden="true"
-      ></canvas>
+  <section
+    id="heroSection"
+    class="relative w-full min-h-[100svh] bg-[#07070B] overflow-x-clip flex flex-col"
+    aria-label="Vocal Canvas Introduction"
+  >
+    <!-- Faint CSS-only vertical architectural grid -->
+    <div class="hero-arch-grid pointer-events-none absolute inset-0" aria-hidden="true"></div>
 
-      <!-- Subtle radial vignette so kinetic copy always reads crisply -->
-      <div
-        class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(7,7,11,0.08)_0%,rgba(7,7,11,0.58)_100%)]"
-        aria-hidden="true"
-      ></div>
+    <!-- Soft ambient radial glows (#D9FF00/10 + #FF3B30/5, zero external images) -->
+    <div
+      class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_65%_48%_at_50%_18%,rgba(217,255,0,0.10)_0%,rgba(255,59,48,0.05)_46%,transparent_76%)]"
+      aria-hidden="true"
+    ></div>
+    <div
+      class="pointer-events-none absolute bottom-12 right-[10%] h-56 w-56 rounded-full bg-[#FF3B30]/[0.05] blur-[90px]"
+      aria-hidden="true"
+    ></div>
 
-      <!-- Minimal Floating Kinetic Typography -->
-      <div class="pointer-events-none absolute inset-0 flex flex-col justify-between p-6 sm:p-10 md:p-14 z-10">
-        <!-- Minimal Top Brand Mark on Hero -->
-        <div class="flex items-center justify-between">
-          <div class="inline-flex items-center gap-2.5 rounded-full bg-[#07070B]/45 backdrop-blur-md border border-[#F6F3EA]/10 px-3.5 py-1.5">
-            <span class="h-2 w-2 rounded-full bg-[#D9FF00] shadow-[0_0_10px_rgba(217,255,0,0.8)]"></span>
-            <span class="font-display text-xs font-semibold uppercase tracking-[0.22em] text-[#F6F3EA]">Vocal Canvas</span>
+    <!-- Subtle vertical glass rails framing the center column on desktop -->
+    <div
+      class="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-full max-w-6xl hidden lg:flex justify-between"
+      aria-hidden="true"
+    >
+      <div class="w-10 h-full bg-[#07070B]/60 backdrop-blur-xl border-x border-[#F6F3EA]/10"></div>
+      <div class="w-10 h-full bg-[#07070B]/60 backdrop-blur-xl border-x border-[#F6F3EA]/10"></div>
+    </div>
+
+    <!-- Main Responsive Hero Container (Tall Multi-Band Scroll Journey) -->
+    <div class="relative z-10 flex-1 w-full max-w-6xl mx-auto px-4 sm:px-8 lg:px-20 flex flex-col">
+
+      <!-- BAND 1: Full-Viewport Primary Hero -->
+      <div class="min-h-[100svh] py-10 sm:py-12 flex flex-col justify-between gap-10">
+        <!-- Top Eyebrow Row -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex items-center gap-2.5 rounded-full bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 px-3.5 py-2">
+            <span class="relative flex h-2 w-2 shrink-0" aria-hidden="true">
+              <span class="hero-live-ping absolute inline-flex h-full w-full animate-ping rounded-full bg-[#FF3B30] opacity-75"></span>
+              <span class="relative inline-flex h-2 w-2 rounded-full bg-[#FF3B30]"></span>
+            </span>
+            <span class="font-mono text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.2em] text-[#F6F3EA]">
+              SONIC ARCHITECTURE // GEMINI-3.5-FLASH-LITE
+            </span>
           </div>
-          <span class="font-mono text-[11px] uppercase tracking-[0.2em] text-[#F6F3EA]/60">
-            Voice &rarr; Interface
+
+          <span class="hidden sm:inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-[#F6F3EA]/65">
+            <span class="h-1.5 w-1.5 rounded-full bg-[#D9FF00]"></span>
+            Vocal Canvas
           </span>
         </div>
 
-        <!-- Center Kinetic Headline Sequence -->
-        <div class="relative flex flex-1 items-center justify-center text-center">
-          <!-- Stage 1: Intro Cue -->
-          <div id="heroStage1" class="hero-stage absolute flex flex-col items-center gap-4 max-w-2xl px-4">
-            <p class="font-mono text-[11px] uppercase tracking-[0.3em] text-[#D9FF00]">
-              Sound &middot; Structure &middot; Code
-            </p>
-            <h1 class="font-display text-4xl sm:text-6xl md:text-7xl font-bold tracking-tight leading-[1.02] text-[#F6F3EA]">
-              Speak an interface.<br />
-              <span class="text-[#D9FF00]">Watch it materialize.</span>
-            </h1>
-          </div>
+        <!-- Center Headline, Subcopy & Actions -->
+        <div class="flex flex-col items-start md:items-center md:text-center gap-6 sm:gap-7 py-4 sm:py-6">
+          <h1 class="font-display text-4xl sm:text-6xl lg:text-7xl font-semibold tracking-tight leading-[1.02] text-[#F6F3EA] max-w-4xl">
+            Speak a layout.<br class="hidden sm:block" />
+            Ship <span class="text-[#D9FF00]">the canvas.</span>
+          </h1>
 
-          <!-- Stage 2: Mid-scroll Statement
-          <div id="heroStage2" class="hero-stage absolute flex flex-col items-center gap-3 max-w-2xl px-4 opacity-0 translate-y-6">
-            <h2 class="font-display text-3xl sm:text-5xl md:text-6xl font-bold tracking-tight leading-[1.06] text-[#F6F3EA]">
-              Zero boilerplate.<br />
-              <span class="text-[#F6F3EA]/60">Pure live preview.</span>
-            </h2>
-            <p class="text-sm sm:text-base text-[#F6F3EA]/60 max-w-md">
-              Real-time speech recognition wired straight to self-contained HTML, CSS, and JavaScript.
-            </p>
-          </div> -->
+          <p class="text-sm sm:text-base lg:text-lg text-[#F6F3EA]/65 leading-relaxed max-w-xl">
+            Voice-first HTML, CSS, and JS generation with instant full-screen preview and on-demand source code.
+          </p>
 
-          <!-- Stage 3: Final CTA (Frames 045–050) -->
-          <div id="heroStage3" class="hero-stage absolute flex flex-col items-center gap-6 max-w-xl px-4 opacity-0 translate-y-6 pointer-events-none">
-            <div class="flex flex-col items-center gap-2">
-              <span class="font-mono text-[11px] uppercase tracking-[0.28em] text-[#D9FF00]">Ready</span>
-              <h2 class="font-display text-4xl sm:text-6xl font-bold tracking-tight text-[#F6F3EA]">
-                Vocal Canvas
-              </h2>
-            </div>
+          <!-- Action Row (min 44px touch targets) -->
+          <div class="flex flex-col sm:flex-row items-stretch sm:items-center justify-start md:justify-center gap-3 w-full sm:w-auto pt-1">
             <button
               id="startBuildingBtn"
               type="button"
-              class="pointer-events-auto inline-flex items-center gap-2.5 rounded-full bg-[#D9FF00] px-7 py-3.5 text-sm font-bold tracking-wide text-[#07070B] shadow-[0_0_32px_rgba(217,255,0,0.3)] transition-all duration-200 hover:scale-105 hover:shadow-[0_0_44px_rgba(217,255,0,0.5)] active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07070B]"
+              class="min-h-[44px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#D9FF00] px-7 py-3 text-sm font-semibold tracking-wide text-[#07070B] shadow-[0_0_28px_rgba(217,255,0,0.25)] transition-all duration-200 hover:brightness-105 hover:shadow-[0_0_38px_rgba(217,255,0,0.4)] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07070B]"
             >
-              <span>Start Building</span>
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <span>Enter Canvas</span>
+              <svg class="h-4 w-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 5v14" />
                 <path d="m19 12-7 7-7-7" />
               </svg>
             </button>
+
+            <button
+              id="tryVoicePromptBtn"
+              type="button"
+              class="min-h-[44px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/15 px-6 py-3 text-sm font-medium text-[#F6F3EA] transition-all duration-200 hover:border-[#D9FF00]/60 hover:text-[#D9FF00] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07070B]"
+            >
+              <svg class="h-4 w-4 shrink-0 text-[#FF3B30]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                <line x1="12" x2="12" y1="19" y2="22" />
+              </svg>
+              <span>Try Voice Prompt</span>
+            </button>
           </div>
         </div>
 
-        <!-- Bottom Scroll Cue -->
-        <div id="heroScrollCue" class="flex flex-col items-center gap-2 transition-opacity duration-300">
-          <span class="font-mono text-[10px] uppercase tracking-[0.28em] text-[#F6F3EA]/60">Scroll to enter</span>
-          <div class="h-7 w-[1px] bg-gradient-to-b from-[#D9FF00] to-transparent animate-pulse"></div>
+        <!-- 3-Column Vertical Glass Feature Strip -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 w-full">
+          <article class="bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 rounded-2xl p-4 sm:p-5 flex flex-col gap-2 transition-colors hover:border-[#D9FF00]/35">
+            <span class="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-[#D9FF00]">
+              01 / VOICE
+            </span>
+            <h2 class="font-display text-base sm:text-lg font-semibold text-[#F6F3EA]">
+              Hands-Free Prompting
+            </h2>
+            <p class="text-xs sm:text-sm text-[#F6F3EA]/65 leading-relaxed">
+              Dictate sections, states, and motion in EN (US).
+            </p>
+          </article>
+
+          <article class="bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 rounded-2xl p-4 sm:p-5 flex flex-col gap-2 transition-colors hover:border-[#D9FF00]/35">
+            <span class="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-[#D9FF00]">
+              02 / PREVIEW
+            </span>
+            <h2 class="font-display text-base sm:text-lg font-semibold text-[#F6F3EA]">
+              Full-Screen Stage
+            </h2>
+            <p class="text-xs sm:text-sm text-[#F6F3EA]/65 leading-relaxed">
+              Live iframe output without cramped sidebars.
+            </p>
+          </article>
+
+          <article class="bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 rounded-2xl p-4 sm:p-5 flex flex-col gap-2 transition-colors hover:border-[#D9FF00]/35">
+            <span class="font-mono text-[11px] font-medium uppercase tracking-[0.22em] text-[#D9FF00]">
+              03 / SOURCE
+            </span>
+            <h2 class="font-display text-base sm:text-lg font-semibold text-[#F6F3EA]">
+              Code On Demand
+            </h2>
+            <p class="text-xs sm:text-sm text-[#F6F3EA]/65 leading-relaxed">
+              Toggle <code class="font-mono text-[#F6F3EA]">&lt;/&gt;</code> only when you want to inspect or export.
+            </p>
+          </article>
         </div>
       </div>
 
-      <!-- Seamless Bottom Gradient Mask dissolving into #07070B workspace -->
-      <div
-        id="heroBottomMask"
-        class="pointer-events-none absolute inset-x-0 bottom-0 h-[42vh] bg-gradient-to-b from-transparent via-[#07070B]/60 to-[#07070B] z-20"
-        aria-hidden="true"
-      ></div>
+      <!-- BAND 2: Editorial Workflow Scroll Section -->
+      <div class="min-h-[85svh] py-16 sm:py-24 border-t border-[#F6F3EA]/10 flex flex-col justify-center gap-12 sm:gap-16">
+        <div class="flex flex-col gap-3 max-w-2xl">
+          <span class="font-mono text-[11px] uppercase tracking-[0.26em] text-[#D9FF00]">
+            Workflow // Three Beats
+          </span>
+          <h2 class="font-display text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.06] text-[#F6F3EA]">
+            Stop clicking through menus.<br />
+            <span class="text-[#F6F3EA]/65">Describe the outcome.</span>
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-5">
+          <div class="bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-8 min-h-[220px]">
+            <span class="font-mono text-xs text-[#D9FF00]">STEP 01</span>
+            <div class="flex flex-col gap-2">
+              <h3 class="font-display text-xl font-semibold text-[#F6F3EA]">Speak naturally</h3>
+              <p class="text-sm text-[#F6F3EA]/65 leading-relaxed">
+                Say a layout, color mood, or interactive component out loud. Multi-language Web Speech API captures it cleanly.
+              </p>
+            </div>
+          </div>
+
+          <div class="bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-8 min-h-[220px]">
+            <span class="font-mono text-xs text-[#D9FF00]">STEP 02</span>
+            <div class="flex flex-col gap-2">
+              <h3 class="font-display text-xl font-semibold text-[#F6F3EA]">Instant live canvas</h3>
+              <p class="text-sm text-[#F6F3EA]/65 leading-relaxed">
+                Gemini returns self-contained HTML5, CSS, and JavaScript rendered directly in a sandboxed full-screen iframe.
+              </p>
+            </div>
+          </div>
+
+          <div class="bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between gap-8 min-h-[220px]">
+            <span class="font-mono text-xs text-[#D9FF00]">STEP 03</span>
+            <div class="flex flex-col gap-2">
+              <h3 class="font-display text-xl font-semibold text-[#F6F3EA]">Iterate &amp; export</h3>
+              <p class="text-sm text-[#F6F3EA]/65 leading-relaxed">
+                Refine with follow-up prompts, undo/redo snapshots, inspect code inside the slide-over drawer, or download the file.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live-Style Spoken Command Bar -->
+        <div class="bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+              <span class="hero-live-ping absolute inline-flex h-full w-full animate-ping rounded-full bg-[#FF3B30] opacity-75"></span>
+              <span class="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#FF3B30]"></span>
+            </span>
+            <span class="hero-waveform shrink-0" aria-hidden="true">
+              <span></span>
+              <span></span>
+              <span></span>
+              <span></span>
+              <span></span>
+            </span>
+            <p class="font-mono text-xs sm:text-sm text-[#F6F3EA]/85 truncate">
+              &ldquo;Build a dark bento pricing grid with acid-volt highlights&rdquo;
+            </p>
+          </div>
+          <span class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#F6F3EA]/55 shrink-0">
+            VOICE COMMAND EXAMPLE
+          </span>
+        </div>
+      </div>
+
+      <!-- BAND 3: Quick-Launch Blueprints + Closing CTA -->
+      <div class="min-h-[75svh] py-16 sm:py-24 border-t border-[#F6F3EA]/10 flex flex-col justify-center gap-10">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div class="flex flex-col gap-3 max-w-xl">
+            <span class="font-mono text-[11px] uppercase tracking-[0.26em] text-[#D9FF00]">
+              Quick Start // Voice Blueprints
+            </span>
+            <h2 class="font-display text-3xl sm:text-5xl font-semibold tracking-tight leading-[1.06] text-[#F6F3EA]">
+              Launch with one prompt.
+            </h2>
+          </div>
+          <p class="text-sm text-[#F6F3EA]/65 max-w-sm">
+            Pick a starter below or scroll straight into the blank canvas to speak your own.
+          </p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
+          <button
+            type="button"
+            data-prompt="Create a sleek dark portfolio hero section with bold typography and a glowing lime accent CTA"
+            class="prompt-chip text-left min-h-[120px] rounded-2xl bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 p-5 flex flex-col justify-between gap-4 transition-all hover:border-[#D9FF00]/60 hover:bg-[#D9FF00]/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00]"
+          >
+            <span class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#D9FF00]">01 / LANDING</span>
+            <span class="font-display text-base font-semibold text-[#F6F3EA]">Portfolio hero with lime glow &rarr;</span>
+          </button>
+
+          <button
+            type="button"
+            data-prompt="Build a minimal dark crypto dashboard with live-looking price cards, sparklines, and a portfolio summary"
+            class="prompt-chip text-left min-h-[120px] rounded-2xl bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 p-5 flex flex-col justify-between gap-4 transition-all hover:border-[#D9FF00]/60 hover:bg-[#D9FF00]/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00]"
+          >
+            <span class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#D9FF00]">02 / DASHBOARD</span>
+            <span class="font-display text-base font-semibold text-[#F6F3EA]">Dark crypto tracker &amp; cards &rarr;</span>
+          </button>
+
+          <button
+            type="button"
+            data-prompt="Create an interactive minimalist analog and digital clock with dark glassmorphism and theme toggle"
+            class="prompt-chip text-left min-h-[120px] rounded-2xl bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/10 p-5 flex flex-col justify-between gap-4 transition-all hover:border-[#D9FF00]/60 hover:bg-[#D9FF00]/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00]"
+          >
+            <span class="font-mono text-[10px] uppercase tracking-[0.22em] text-[#D9FF00]">03 / UTILITY</span>
+            <span class="font-display text-base font-semibold text-[#F6F3EA]">Interactive glass clock &rarr;</span>
+          </button>
+        </div>
+
+        <div class="pt-6 flex flex-col items-start md:items-center md:text-center gap-4">
+          <p class="font-mono text-[11px] uppercase tracking-[0.24em] text-[#F6F3EA]/55">
+            Ready when you are
+          </p>
+          <a
+            href="#vocal-workspace"
+            class="min-h-[44px] inline-flex items-center justify-center gap-2.5 rounded-full bg-[#D9FF00] px-8 py-3.5 text-sm font-semibold tracking-wide text-[#07070B] shadow-[0_0_28px_rgba(217,255,0,0.22)] transition-all duration-200 hover:brightness-105 hover:shadow-[0_0_40px_rgba(217,255,0,0.38)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00]"
+          >
+            <span>Open Live Workspace</span>
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 5v14" />
+              <path d="m19 12-7 7-7-7" />
+            </svg>
+          </a>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Seamless Bottom Fade + Slim Scroll Cue -->
+    <div class="relative z-10 w-full bg-gradient-to-b from-transparent to-[#07070B] pt-4 pb-6 flex flex-col items-center gap-2">
+      <a
+        href="#vocal-workspace"
+        class="inline-flex min-h-[44px] flex-col items-center justify-center gap-2 px-4 text-[#F6F3EA]/65 transition-colors hover:text-[#D9FF00] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00] rounded-full"
+      >
+        <span class="font-mono text-[10px] uppercase tracking-[0.28em]">SCROLL TO BUILD</span>
+        <span class="hero-scroll-line block h-5 w-px bg-gradient-to-b from-[#D9FF00] to-transparent" aria-hidden="true"></span>
+      </a>
     </div>
   </section>
 
   <!-- =========================================================
        2. VOCAL CANVAS WORKSPACE (FULL-SCREEN PREVIEW)
        ========================================================= -->
-  <section id="workspace" class="relative w-full min-h-screen h-screen bg-[#07070B] overflow-hidden">
+  <section id="vocal-workspace" class="relative w-full min-h-screen h-screen bg-[#07070B] overflow-hidden">
 
     <!-- 3. MINIMAL FLOATING TOP BAR -->
     <header

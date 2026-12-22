@@ -29,13 +29,9 @@ const viewportButtons = document.querySelectorAll(".viewport-btn");
 
 // Redesign UI elements
 const heroSection = document.getElementById("heroSection");
-const heroCanvas = document.getElementById("heroCanvas");
-const heroStage1 = document.getElementById("heroStage1");
-const heroStage2 = document.getElementById("heroStage2");
-const heroStage3 = document.getElementById("heroStage3");
-const heroScrollCue = document.getElementById("heroScrollCue");
 const startBuildingBtn = document.getElementById("startBuildingBtn");
-const workspace = document.getElementById("workspace");
+const tryVoicePromptBtn = document.getElementById("tryVoicePromptBtn");
+const workspace = document.getElementById("vocal-workspace") || document.getElementById("workspace");
 const workspaceHeader = document.getElementById("workspaceHeader");
 const commandDockWrapper = document.getElementById("commandDockWrapper");
 const codePane = document.getElementById("codePane");
@@ -67,157 +63,25 @@ const history = [];
 const redoStack = [];
 
 /* =========================================================
-   1. FULL-SCREEN SCROLL-SCRUBBING HERO CANVAS
+   1. HERO CTA ACTIONS (NO IMAGE PRELOADER OR CANVAS SCRUBBER)
    ========================================================= */
-function initHeroScrollAnimation() {
-  if (!heroCanvas || !heroSection) return;
-  const ctx = heroCanvas.getContext("2d");
-  if (!ctx) return;
-
-  const FRAME_COUNT = 50;
-  const frames = new Array(FRAME_COUNT);
-  let currentFrameIndex = 0;
-  let rafId = null;
-  let lastDrawnIndex = -1;
-
-  const framePath = (index) =>
-    `canvas/herosection/ezgif-frame-${String(index + 1).padStart(3, "0")}.png`;
-
-  function resizeCanvas() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    heroCanvas.width = Math.round(width * dpr);
-    heroCanvas.height = Math.round(height * dpr);
-    heroCanvas.style.width = `${width}px`;
-    heroCanvas.style.height = `${height}px`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    lastDrawnIndex = -1;
-    drawFrame(currentFrameIndex);
-  }
-
-  function findBestAvailableFrame(targetIdx) {
-    if (frames[targetIdx]?.complete && frames[targetIdx].naturalWidth > 0) {
-      return frames[targetIdx];
-    }
-    for (let offset = 1; offset < FRAME_COUNT; offset++) {
-      const back = targetIdx - offset;
-      if (back >= 0 && frames[back]?.complete && frames[back].naturalWidth > 0) {
-        return frames[back];
-      }
-      const fwd = targetIdx + offset;
-      if (fwd < FRAME_COUNT && frames[fwd]?.complete && frames[fwd].naturalWidth > 0) {
-        return frames[fwd];
-      }
-    }
-    return null;
-  }
-
-  function drawFrame(targetIdx) {
-    const img = findBestAvailableFrame(targetIdx);
-    if (!img) return;
-    const cw = window.innerWidth;
-    const ch = window.innerHeight;
-    const iw = img.naturalWidth;
-    const ih = img.naturalHeight;
-
-    // object-fit: cover scaling math (zero black bars, zero stretch)
-    const scale = Math.max(cw / iw, ch / ih);
-    const dw = iw * scale;
-    const dh = ih * scale;
-    const dx = (cw - dw) / 2;
-    const dy = (ch - dh) / 2;
-
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.fillStyle = "#07070B";
-    ctx.fillRect(0, 0, cw, ch);
-    ctx.drawImage(img, dx, dy, dw, dh);
-    lastDrawnIndex = targetIdx;
-  }
-
-  function updateKineticTypography(progress) {
-    // Scroll cue fades out quickly
-    if (heroScrollCue) {
-      heroScrollCue.style.opacity = String(Math.max(0, 1 - progress * 6));
-    }
-
-    // Stage 1: 0.0 -> 0.28 visible, fades out by 0.36
-    if (heroStage1) {
-      const o = progress < 0.22 ? 1 : Math.max(0, 1 - (progress - 0.22) / 0.14);
-      const y = Math.min(1, progress / 0.36) * -28;
-      heroStage1.style.opacity = String(o);
-      heroStage1.style.transform = `translate3d(0, ${y}px, 0)`;
-    }
-
-    // Stage 2: fades in 0.36 -> 0.48, holds -> 0.68, fades out -> 0.78
-    if (heroStage2) {
-      let o = 0;
-      if (progress >= 0.36 && progress < 0.48) {
-        o = (progress - 0.36) / 0.12;
-      } else if (progress >= 0.48 && progress <= 0.68) {
-        o = 1;
-      } else if (progress > 0.68 && progress <= 0.78) {
-        o = 1 - (progress - 0.68) / 0.1;
-      }
-      const y = progress < 0.48 ? (1 - o) * 22 : (1 - o) * -22;
-      heroStage2.style.opacity = String(Math.max(0, Math.min(1, o)));
-      heroStage2.style.transform = `translate3d(0, ${y}px, 0)`;
-    }
-
-    // Stage 3 CTA: fades in near frame 045-050 (progress >= 0.80)
-    if (heroStage3) {
-      const o = progress < 0.8 ? 0 : Math.min(1, (progress - 0.8) / 0.12);
-      const y = (1 - o) * 24;
-      heroStage3.style.opacity = String(o);
-      heroStage3.style.transform = `translate3d(0, ${y}px, 0)`;
-      heroStage3.style.pointerEvents = o > 0.35 ? "auto" : "none";
-    }
-  }
-
-  function onScroll() {
-    if (rafId !== null) return;
-    rafId = requestAnimationFrame(() => {
-      rafId = null;
-      const rect = heroSection.getBoundingClientRect();
-      const maxScroll = Math.max(1, heroSection.offsetHeight - window.innerHeight);
-      const scrolled = Math.max(0, Math.min(maxScroll, -rect.top));
-      const progress = scrolled / maxScroll;
-
-      const targetFrame = Math.min(
-        FRAME_COUNT - 1,
-        Math.max(0, Math.floor(progress * (FRAME_COUNT - 1)))
-      );
-      currentFrameIndex = targetFrame;
-      if (targetFrame !== lastDrawnIndex) {
-        drawFrame(targetFrame);
-      }
-      updateKineticTypography(progress);
-    });
-  }
-
-  // Preload all 50 PNG frames
-  for (let i = 0; i < FRAME_COUNT; i++) {
-    const img = new Image();
-    img.decoding = "async";
-    img.src = framePath(i);
-    img.onload = () => {
-      if (i === 0 && lastDrawnIndex === -1) {
-        drawFrame(0);
-      } else if (i === currentFrameIndex) {
-        drawFrame(currentFrameIndex);
-      }
-    };
-    frames[i] = img;
-  }
-
-  resizeCanvas();
-  onScroll();
-  window.addEventListener("resize", resizeCanvas, { passive: true });
-  window.addEventListener("scroll", onScroll, { passive: true });
+function initHeroActions() {
+  const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const scrollBehavior = prefersReducedMotion ? "auto" : "smooth";
 
   startBuildingBtn?.addEventListener("click", () => {
-    workspace?.scrollIntoView({ behavior: "smooth", block: "start" });
-    setTimeout(() => manualInput?.focus({ preventScroll: true }), 650);
+    workspace?.scrollIntoView({ behavior: scrollBehavior, block: "start" });
+    setTimeout(() => manualInput?.focus({ preventScroll: true }), prefersReducedMotion ? 50 : 600);
+  });
+
+  tryVoicePromptBtn?.addEventListener("click", () => {
+    workspace?.scrollIntoView({ behavior: scrollBehavior, block: "start" });
+    setTimeout(() => {
+      manualInput?.focus({ preventScroll: true });
+      if (speech && !isListening) {
+        speech.start();
+      }
+    }, prefersReducedMotion ? 50 : 650);
   });
 }
 
@@ -747,11 +611,12 @@ viewportButtons.forEach((btn) => {
   });
 });
 
-// Empty-state quick-start prompt chips
+// Empty-state & hero quick-start prompt chips
 promptChips.forEach((chip) => {
   chip.addEventListener("click", () => {
     const promptText = chip.getAttribute("data-prompt") || chip.textContent?.trim();
     if (!promptText) return;
+    workspace?.scrollIntoView({ behavior: "smooth", block: "start" });
     manualInput.value = promptText;
     flushVoiceBuffer();
     enqueuePrompt(promptText, { clearInputOnSuccess: true });
@@ -771,7 +636,7 @@ manualInput.addEventListener("keydown", (event) => {
 });
 
 // Initialize
-initHeroScrollAnimation();
+initHeroActions();
 initWorkspaceChrome();
 renderOutput();
 setStatus("Idle — tap mic or describe a UI");
