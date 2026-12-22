@@ -98,7 +98,7 @@ class ServerHttpTests(unittest.TestCase):
         with urllib.request.urlopen(self._url("/index.html"), timeout=3) as resp:
             self.assertEqual(resp.status, 200)
             html = resp.read().decode("utf-8")
-            self.assertIn("Surrealist Atelier", html)
+            self.assertIn("Vocal Canvas", html)
 
         with urllib.request.urlopen(self._url("/canvas/js/app.js"), timeout=3) as resp:
             self.assertEqual(resp.status, 200)

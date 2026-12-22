@@ -11,6 +11,7 @@ const stopBtn = document.getElementById("stopBtn");
 const undoBtn = document.getElementById("undoBtn");
 const redoBtn = document.getElementById("redoBtn");
 const clearBtn = document.getElementById("clearBtn");
+const clearTooltip = document.getElementById("clearTooltip");
 const exportBtn = document.getElementById("exportBtn");
 const langSelect = document.getElementById("langSelect");
 const apiKeyInput = document.getElementById("apiKeyInput");
@@ -26,16 +27,37 @@ const copyCodeBtn = document.getElementById("copyCodeBtn");
 const tabButtons = document.querySelectorAll(".tab-btn");
 const viewportButtons = document.querySelectorAll(".viewport-btn");
 
+// Redesign UI elements
+const heroSection = document.getElementById("heroSection");
+const heroCanvas = document.getElementById("heroCanvas");
+const heroStage1 = document.getElementById("heroStage1");
+const heroStage2 = document.getElementById("heroStage2");
+const heroStage3 = document.getElementById("heroStage3");
+const heroScrollCue = document.getElementById("heroScrollCue");
+const startBuildingBtn = document.getElementById("startBuildingBtn");
+const workspace = document.getElementById("workspace");
+const workspaceHeader = document.getElementById("workspaceHeader");
+const commandDockWrapper = document.getElementById("commandDockWrapper");
+const codePane = document.getElementById("codePane");
+const toggleCodeBtn = document.getElementById("toggleCodeBtn");
+const closeCodeBtn = document.getElementById("closeCodeBtn");
+const promptChips = document.querySelectorAll(".prompt-chip");
+
 const API_KEY_STORAGE = "gemini_api_key";
 const SESSION_STORAGE = "voice_site_builder_session_v1";
 const VOICE_BATCH_DELAY_MS = 950;
 const MAX_HISTORY_ITEMS = 25;
+const TOAST_AUTO_HIDE_MS = 3200;
+const CLEAR_CONFIRM_MS = 3000;
 
 let isListening = false;
 let isGenerating = false;
 let hasServerKey = false;
 let activeAbortController = null;
 let requestQueue = Promise.resolve();
+let toastHideTimer = null;
+let clearConfirmTimer = null;
+let clearArmed = false;
 
 let voiceBuffer = [];
 let voiceBatchTimer = null;
@@ -44,6 +66,207 @@ let currentState = loadSavedSession();
 const history = [];
 const redoStack = [];
 
+/* =========================================================
+   1. FULL-SCREEN SCROLL-SCRUBBING HERO CANVAS
+   ========================================================= */
+function initHeroScrollAnimation() {
+  if (!heroCanvas || !heroSection) return;
+  const ctx = heroCanvas.getContext("2d");
+  if (!ctx) return;
+
+  const FRAME_COUNT = 50;
+  const frames = new Array(FRAME_COUNT);
+  let currentFrameIndex = 0;
+  let rafId = null;
+  let lastDrawnIndex = -1;
+
+  const framePath = (index) =>
+    `canvas/herosection/ezgif-frame-${String(index + 1).padStart(3, "0")}.png`;
+
+  function resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const width = window.innerWidth;
+    const height = window.innerHeight;
+    heroCanvas.width = Math.round(width * dpr);
+    heroCanvas.height = Math.round(height * dpr);
+    heroCanvas.style.width = `${width}px`;
+    heroCanvas.style.height = `${height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    lastDrawnIndex = -1;
+    drawFrame(currentFrameIndex);
+  }
+
+  function findBestAvailableFrame(targetIdx) {
+    if (frames[targetIdx]?.complete && frames[targetIdx].naturalWidth > 0) {
+      return frames[targetIdx];
+    }
+    for (let offset = 1; offset < FRAME_COUNT; offset++) {
+      const back = targetIdx - offset;
+      if (back >= 0 && frames[back]?.complete && frames[back].naturalWidth > 0) {
+        return frames[back];
+      }
+      const fwd = targetIdx + offset;
+      if (fwd < FRAME_COUNT && frames[fwd]?.complete && frames[fwd].naturalWidth > 0) {
+        return frames[fwd];
+      }
+    }
+    return null;
+  }
+
+  function drawFrame(targetIdx) {
+    const img = findBestAvailableFrame(targetIdx);
+    if (!img) return;
+    const cw = window.innerWidth;
+    const ch = window.innerHeight;
+    const iw = img.naturalWidth;
+    const ih = img.naturalHeight;
+
+    // object-fit: cover scaling math (zero black bars, zero stretch)
+    const scale = Math.max(cw / iw, ch / ih);
+    const dw = iw * scale;
+    const dh = ih * scale;
+    const dx = (cw - dw) / 2;
+    const dy = (ch - dh) / 2;
+
+    ctx.clearRect(0, 0, cw, ch);
+    ctx.fillStyle = "#07070B";
+    ctx.fillRect(0, 0, cw, ch);
+    ctx.drawImage(img, dx, dy, dw, dh);
+    lastDrawnIndex = targetIdx;
+  }
+
+  function updateKineticTypography(progress) {
+    // Scroll cue fades out quickly
+    if (heroScrollCue) {
+      heroScrollCue.style.opacity = String(Math.max(0, 1 - progress * 6));
+    }
+
+    // Stage 1: 0.0 -> 0.28 visible, fades out by 0.36
+    if (heroStage1) {
+      const o = progress < 0.22 ? 1 : Math.max(0, 1 - (progress - 0.22) / 0.14);
+      const y = Math.min(1, progress / 0.36) * -28;
+      heroStage1.style.opacity = String(o);
+      heroStage1.style.transform = `translate3d(0, ${y}px, 0)`;
+    }
+
+    // Stage 2: fades in 0.36 -> 0.48, holds -> 0.68, fades out -> 0.78
+    if (heroStage2) {
+      let o = 0;
+      if (progress >= 0.36 && progress < 0.48) {
+        o = (progress - 0.36) / 0.12;
+      } else if (progress >= 0.48 && progress <= 0.68) {
+        o = 1;
+      } else if (progress > 0.68 && progress <= 0.78) {
+        o = 1 - (progress - 0.68) / 0.1;
+      }
+      const y = progress < 0.48 ? (1 - o) * 22 : (1 - o) * -22;
+      heroStage2.style.opacity = String(Math.max(0, Math.min(1, o)));
+      heroStage2.style.transform = `translate3d(0, ${y}px, 0)`;
+    }
+
+    // Stage 3 CTA: fades in near frame 045-050 (progress >= 0.80)
+    if (heroStage3) {
+      const o = progress < 0.8 ? 0 : Math.min(1, (progress - 0.8) / 0.12);
+      const y = (1 - o) * 24;
+      heroStage3.style.opacity = String(o);
+      heroStage3.style.transform = `translate3d(0, ${y}px, 0)`;
+      heroStage3.style.pointerEvents = o > 0.35 ? "auto" : "none";
+    }
+  }
+
+  function onScroll() {
+    if (rafId !== null) return;
+    rafId = requestAnimationFrame(() => {
+      rafId = null;
+      const rect = heroSection.getBoundingClientRect();
+      const maxScroll = Math.max(1, heroSection.offsetHeight - window.innerHeight);
+      const scrolled = Math.max(0, Math.min(maxScroll, -rect.top));
+      const progress = scrolled / maxScroll;
+
+      const targetFrame = Math.min(
+        FRAME_COUNT - 1,
+        Math.max(0, Math.floor(progress * (FRAME_COUNT - 1)))
+      );
+      currentFrameIndex = targetFrame;
+      if (targetFrame !== lastDrawnIndex) {
+        drawFrame(targetFrame);
+      }
+      updateKineticTypography(progress);
+    });
+  }
+
+  // Preload all 50 PNG frames
+  for (let i = 0; i < FRAME_COUNT; i++) {
+    const img = new Image();
+    img.decoding = "async";
+    img.src = framePath(i);
+    img.onload = () => {
+      if (i === 0 && lastDrawnIndex === -1) {
+        drawFrame(0);
+      } else if (i === currentFrameIndex) {
+        drawFrame(currentFrameIndex);
+      }
+    };
+    frames[i] = img;
+  }
+
+  resizeCanvas();
+  onScroll();
+  window.addEventListener("resize", resizeCanvas, { passive: true });
+  window.addEventListener("scroll", onScroll, { passive: true });
+
+  startBuildingBtn?.addEventListener("click", () => {
+    workspace?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setTimeout(() => manualInput?.focus({ preventScroll: true }), 650);
+  });
+}
+
+/* =========================================================
+   2. WORKSPACE CHROME VISIBILITY & CODE DRAWER
+   ========================================================= */
+function initWorkspaceChrome() {
+  if (!workspace || !workspaceHeader || !commandDockWrapper) return;
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        const visible = entry.isIntersecting;
+        workspaceHeader.classList.toggle("chrome-visible", visible);
+        commandDockWrapper.classList.toggle("chrome-visible", visible);
+      });
+    },
+    { threshold: 0.25 }
+  );
+
+  observer.observe(workspace);
+}
+
+function setCodeDrawerOpen(open) {
+  if (!codePane || !toggleCodeBtn) return;
+  codePane.classList.toggle("open", open);
+  codePane.setAttribute("aria-hidden", String(!open));
+  toggleCodeBtn.classList.toggle("active", open);
+  toggleCodeBtn.setAttribute("aria-expanded", String(open));
+}
+
+toggleCodeBtn?.addEventListener("click", () => {
+  const isOpen = codePane?.classList.contains("open");
+  setCodeDrawerOpen(!isOpen);
+});
+
+closeCodeBtn?.addEventListener("click", () => {
+  setCodeDrawerOpen(false);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && codePane?.classList.contains("open")) {
+    setCodeDrawerOpen(false);
+  }
+});
+
+/* =========================================================
+   3. EXISTING APP LOGIC (ALL IDS & HOOKS PRESERVED)
+   ========================================================= */
 function loadSavedSession() {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE);
@@ -75,6 +298,7 @@ function pushHistory(snapshot) {
 }
 
 function logMessage(msg, isError = false) {
+  if (!logEl) return;
   const li = document.createElement("li");
   li.textContent = msg;
   if (isError) li.classList.add("log-error");
@@ -84,10 +308,28 @@ function logMessage(msg, isError = false) {
   }
 }
 
-function setStatus(text, mode = "default") {
+function setStatus(text, mode = "default", { persist = false } = {}) {
+  if (!statusEl) return;
+  if (toastHideTimer !== null) {
+    clearTimeout(toastHideTimer);
+    toastHideTimer = null;
+  }
+
+  const listeningState = mode === "listening" || (mode === "default" && isListening);
   statusEl.textContent = text;
-  statusEl.classList.toggle("listening", mode === "listening" || (mode === "default" && isListening));
+  statusEl.classList.toggle("listening", listeningState);
   statusEl.classList.toggle("error", mode === "error");
+  statusEl.classList.remove("toast-hidden");
+
+  // Auto-fade transient default notifications while keeping active states visible
+  if (!persist && !listeningState && !isGenerating && mode === "default") {
+    toastHideTimer = setTimeout(() => {
+      if (!isListening && !isGenerating && !statusEl.classList.contains("error")) {
+        statusEl.classList.add("toast-hidden");
+      }
+      toastHideTimer = null;
+    }, TOAST_AUTO_HIDE_MS);
+  }
 }
 
 function getClientApiKey() {
@@ -116,6 +358,13 @@ function setGeneratingState(generating) {
   sendBtn.disabled = generating;
   cancelBtn.hidden = !generating;
   previewLoading.hidden = !generating;
+}
+
+function updateMicButtons(listening) {
+  startBtn.disabled = listening || !speech;
+  stopBtn.disabled = !listening || !speech;
+  startBtn.hidden = listening;
+  stopBtn.hidden = !listening;
 }
 
 function renderOutput() {
@@ -150,7 +399,7 @@ function performUndo() {
   currentState = history.pop();
   renderOutput();
   logMessage("Reverted to previous version.");
-  setStatus(isListening ? "Listening..." : "Reverted", isListening ? "listening" : "default");
+  setStatus(isListening ? "Listening…" : "Reverted", isListening ? "listening" : "default");
   return true;
 }
 
@@ -160,11 +409,22 @@ function performRedo() {
   currentState = redoStack.pop();
   renderOutput();
   logMessage("Restored next version.");
-  setStatus(isListening ? "Listening..." : "Restored", isListening ? "listening" : "default");
+  setStatus(isListening ? "Listening…" : "Restored", isListening ? "listening" : "default");
   return true;
 }
 
+function resetClearConfirmation() {
+  clearArmed = false;
+  if (clearConfirmTimer !== null) {
+    clearTimeout(clearConfirmTimer);
+    clearConfirmTimer = null;
+  }
+  clearBtn?.classList.remove("confirm-armed");
+  if (clearTooltip) clearTooltip.textContent = "Clear";
+}
+
 function performClear() {
+  resetClearConfirmation();
   if (currentState.html || currentState.output || currentState.interactionId) {
     pushHistory(currentState);
     redoStack.length = 0;
@@ -173,16 +433,18 @@ function performClear() {
   manualInput.value = "";
   renderOutput();
   logMessage("Cleared output & started a fresh session.");
-  setStatus(isListening ? "Listening..." : "Cleared", isListening ? "listening" : "default");
+  setStatus(isListening ? "Listening…" : "Cleared session", isListening ? "listening" : "default");
 }
 
 function performExport() {
   if (!currentState.html) {
     logMessage("Nothing to export yet.", true);
+    setStatus("Nothing to export yet", "error");
     return false;
   }
   downloadHtmlFile(currentState.html, "exported-page.html");
   logMessage("Exported exported-page.html");
+  setStatus("Exported exported-page.html");
   return true;
 }
 
@@ -222,7 +484,7 @@ async function checkServerHealth() {
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     hasServerKey = Boolean(data.hasServerKey);
-    if (data.model) {
+    if (data.model && modelBadgeEl) {
       modelBadgeEl.textContent = data.model;
     }
     if (hasServerKey && apiKeyInput) {
@@ -241,7 +503,7 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false } = {})
   if (!message) return;
 
   if (!hasServerKey && !getClientApiKey()) {
-    const errMsg = "Enter a Gemini API key in the sidebar or set GEMINI_API_KEY.";
+    const errMsg = "Set GEMINI_API_KEY in the server environment (.env) to generate.";
     setStatus(errMsg, "error");
     logMessage(errMsg, true);
     return;
@@ -249,7 +511,7 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false } = {})
 
   activeAbortController = new AbortController();
   setGeneratingState(true);
-  setStatus(`Conjuring: "${message}"...`);
+  setStatus(`Building: "${message}"…`, "default", { persist: true });
   logMessage(`Prompt: "${message}"`);
 
   try {
@@ -301,10 +563,10 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false } = {})
       logMessage("Gemini replied with text (existing preview preserved).");
     }
 
-    setStatus(isListening ? "Listening..." : "Ready", isListening ? "listening" : "default");
+    setStatus(isListening ? "Listening…" : "Generated", isListening ? "listening" : "default");
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
-      setStatus(isListening ? "Listening... (request cancelled)" : "Request cancelled");
+      setStatus(isListening ? "Listening… (cancelled)" : "Request cancelled");
       logMessage("Generation cancelled by user.");
     } else {
       const msg = err instanceof Error ? err.message : String(err);
@@ -347,7 +609,7 @@ function queueVoiceTranscript(transcript) {
   }
 
   voiceBuffer.push(clean);
-  setStatus(`Heard: "${voiceBuffer.join(" ")}"...`, "listening");
+  setStatus(`Heard: "${voiceBuffer.join(" ")}"…`, "listening");
 
   if (voiceBatchTimer !== null) {
     clearTimeout(voiceBatchTimer);
@@ -359,7 +621,7 @@ const speech = createSpeechController({
   lang: langSelect?.value || "en-US",
   onStatus: (text) => {
     if (!isGenerating) {
-      const mode = isListening ? "listening" : statusEl.classList.contains("error") ? "error" : "default";
+      const mode = isListening ? "listening" : statusEl?.classList.contains("error") ? "error" : "default";
       setStatus(text, mode);
     }
   },
@@ -374,14 +636,13 @@ const speech = createSpeechController({
   },
   onListeningChange: (listening, { hasError = false } = {}) => {
     isListening = listening;
-    startBtn.disabled = listening;
-    stopBtn.disabled = !listening;
+    updateMicButtons(listening);
     if (!listening) {
       flushVoiceBuffer();
     }
     if (!isGenerating && !hasError) {
       setStatus(
-        listening ? "Listening..." : "Idle — click Start Mic",
+        listening ? "Listening…" : "Mic stopped",
         listening ? "listening" : "default"
       );
     }
@@ -423,7 +684,25 @@ startBtn.addEventListener("click", () => speech?.start());
 stopBtn.addEventListener("click", () => speech?.stop());
 undoBtn.addEventListener("click", () => performUndo());
 redoBtn.addEventListener("click", () => performRedo());
-clearBtn.addEventListener("click", () => performClear());
+
+// Clear with subtle two-click confirmation (no native confirm dialog)
+clearBtn.addEventListener("click", () => {
+  const hasAnything = Boolean(currentState.html || currentState.output || currentState.interactionId);
+  if (!hasAnything) {
+    setStatus("Canvas already clear");
+    return;
+  }
+  if (!clearArmed) {
+    clearArmed = true;
+    clearBtn.classList.add("confirm-armed");
+    if (clearTooltip) clearTooltip.textContent = "Click again to clear";
+    setStatus("Click Clear again to confirm");
+    clearConfirmTimer = setTimeout(resetClearConfirmation, CLEAR_CONFIRM_MS);
+    return;
+  }
+  performClear();
+});
+
 exportBtn.addEventListener("click", () => performExport());
 
 cancelBtn.addEventListener("click", () => {
@@ -437,14 +716,17 @@ copyCodeBtn?.addEventListener("click", async () => {
     await navigator.clipboard.writeText(codeToCopy);
     const prev = copyCodeBtn.textContent;
     copyCodeBtn.textContent = "Copied!";
+    setStatus("Copied HTML to clipboard");
     setTimeout(() => {
       copyCodeBtn.textContent = prev;
     }, 1500);
   } catch {
     logMessage("Clipboard copy failed — copy manually from the Code pane.", true);
+    setStatus("Clipboard copy failed", "error");
   }
 });
 
+// Keep legacy tab/viewport button hooks working if present
 tabButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     const view = btn.dataset.view || "split";
@@ -453,7 +735,7 @@ tabButtons.forEach((btn) => {
       other.classList.toggle("active", active);
       other.setAttribute("aria-selected", String(active));
     });
-    outputWorkspace.className = `output-workspace view-${view}`;
+    if (outputWorkspace) outputWorkspace.className = `output-workspace view-${view}`;
   });
 });
 
@@ -461,7 +743,18 @@ viewportButtons.forEach((btn) => {
   btn.addEventListener("click", () => {
     const viewport = btn.dataset.viewport || "desktop";
     viewportButtons.forEach((other) => other.classList.toggle("active", other === btn));
-    previewPane.dataset.viewport = viewport;
+    if (previewPane) previewPane.dataset.viewport = viewport;
+  });
+});
+
+// Empty-state quick-start prompt chips
+promptChips.forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const promptText = chip.getAttribute("data-prompt") || chip.textContent?.trim();
+    if (!promptText) return;
+    manualInput.value = promptText;
+    flushVoiceBuffer();
+    enqueuePrompt(promptText, { clearInputOnSuccess: true });
   });
 });
 
@@ -477,5 +770,9 @@ manualInput.addEventListener("keydown", (event) => {
   }
 });
 
+// Initialize
+initHeroScrollAnimation();
+initWorkspaceChrome();
 renderOutput();
+setStatus("Idle — tap mic or describe a UI");
 checkServerHealth();
