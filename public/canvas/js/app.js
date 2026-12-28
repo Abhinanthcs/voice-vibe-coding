@@ -53,6 +53,11 @@ const selectedElementBar = document.getElementById("selectedElementBar");
 const selectedElementLabel = document.getElementById("selectedElementLabel");
 const selectedElementPreview = document.getElementById("selectedElementPreview");
 const clearSelectionBtn = document.getElementById("clearSelectionBtn");
+const fullscreenBtn = document.getElementById("fullscreenBtn");
+const fullscreenEnterIcon = document.getElementById("fullscreenEnterIcon");
+const fullscreenExitIcon = document.getElementById("fullscreenExitIcon");
+const fullscreenTooltip = document.getElementById("fullscreenTooltip");
+const exitFullscreenBtn = document.getElementById("exitFullscreenBtn");
 const DEFAULT_INPUT_PLACEHOLDER =
   manualInput?.getAttribute("placeholder") || "Speak or describe a UI… (Enter to build)";
 
@@ -80,6 +85,7 @@ let voiceBatchTimer = null;
 
 let isInspectMode = false;
 let selectedElement = null;
+let isPreviewFullscreenFallback = false;
 
 let currentState = loadSavedSession();
 const history = [];
@@ -136,6 +142,10 @@ closeCodeBtn?.addEventListener("click", () => {
 
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
+  if (isPreviewFullscreenFallback) {
+    exitPreviewFullscreen();
+    return;
+  }
   if (codePane?.classList.contains("open")) {
     setCodeDrawerOpen(false);
     return;
@@ -144,6 +154,76 @@ document.addEventListener("keydown", (event) => {
     clearElementSelection({ exitInspect: true });
     setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
   }
+});
+
+/* =========================================================
+   2A. FULL-SCREEN PREVIEW
+   ========================================================= */
+function isPreviewFullscreen() {
+  return document.fullscreenElement === previewPane || isPreviewFullscreenFallback;
+}
+
+function updateFullscreenUi() {
+  const hasHtml = Boolean(currentState.html && currentState.html.trim());
+  const active = isPreviewFullscreen();
+  if (fullscreenBtn) {
+    fullscreenBtn.disabled = !hasHtml;
+    fullscreenBtn.classList.toggle("active", active);
+    fullscreenBtn.setAttribute("aria-pressed", String(active));
+    fullscreenBtn.setAttribute("aria-label", active ? "Exit full screen preview" : "Full screen preview");
+  }
+  if (fullscreenEnterIcon) fullscreenEnterIcon.classList.toggle("hidden", active);
+  if (fullscreenExitIcon) fullscreenExitIcon.classList.toggle("hidden", !active);
+  if (fullscreenTooltip) fullscreenTooltip.textContent = active ? "Exit full screen" : "Full screen";
+  if (exitFullscreenBtn) exitFullscreenBtn.hidden = !active;
+}
+
+async function enterPreviewFullscreen() {
+  if (!previewPane || !currentState.html || !currentState.html.trim()) return;
+  if (codePane?.classList.contains("open")) setCodeDrawerOpen(false);
+  try {
+    if (previewPane.requestFullscreen) {
+      await previewPane.requestFullscreen();
+    } else {
+      isPreviewFullscreenFallback = true;
+      previewPane.classList.add("fullscreen-fallback");
+    }
+  } catch {
+    isPreviewFullscreenFallback = true;
+    previewPane.classList.add("fullscreen-fallback");
+  }
+  updateFullscreenUi();
+}
+
+async function exitPreviewFullscreen() {
+  if (document.fullscreenElement === previewPane && document.exitFullscreen) {
+    try {
+      await document.exitFullscreen();
+    } catch {
+      // Ignore if already exited
+    }
+  }
+  if (isPreviewFullscreenFallback) {
+    isPreviewFullscreenFallback = false;
+    previewPane?.classList.remove("fullscreen-fallback");
+  }
+  updateFullscreenUi();
+}
+
+fullscreenBtn?.addEventListener("click", () => {
+  if (isPreviewFullscreen()) {
+    exitPreviewFullscreen();
+  } else {
+    enterPreviewFullscreen();
+  }
+});
+
+exitFullscreenBtn?.addEventListener("click", () => {
+  exitPreviewFullscreen();
+});
+
+document.addEventListener("fullscreenchange", () => {
+  updateFullscreenUi();
 });
 
 /* =========================================================
@@ -399,6 +479,9 @@ function renderOutput({ preserveIframe = false } = {}) {
     if (selectedElement || isInspectMode) {
       clearElementSelection({ exitInspect: true });
     }
+    if (isPreviewFullscreen()) {
+      exitPreviewFullscreen();
+    }
   }
 
   if (!currentProjectFiles[activeFilePath]) {
@@ -415,6 +498,7 @@ function renderOutput({ preserveIframe = false } = {}) {
   exportBtn.disabled = !hasHtml;
   if (copyCodeBtn) copyCodeBtn.disabled = !hasHtml;
   updateElementEditorUi();
+  updateFullscreenUi();
   persistSession();
 }
 

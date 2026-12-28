@@ -131,11 +131,28 @@ select option {
 }
 
 #toggleCodeBtn.active,
-#selectElementBtn.active {
+#selectElementBtn.active,
+#fullscreenBtn.active {
   border-color: #d9ff00;
   background: rgba(217, 255, 0, 0.14);
   color: #d9ff00;
   box-shadow: 0 0 18px rgba(217, 255, 0, 0.22);
+}
+
+/* Full-screen preview fallback & native fullscreen styling */
+#previewPane.fullscreen-fallback {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 100 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  background: #07070b;
+}
+
+#previewPane:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  background: #07070b;
 }
 
 /* Ambient #D9FF00 halo for empty state */
