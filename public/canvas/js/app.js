@@ -1,5 +1,5 @@
 import { createSpeechController } from "./buttons/speech.js?v=7";
-import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js?v=7";
+import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js?v=9";
 import {
   applyPatchToHtmlString,
   formatElementLabel,
@@ -56,7 +56,7 @@ const clearSelectionBtn = document.getElementById("clearSelectionBtn");
 const DEFAULT_INPUT_PLACEHOLDER =
   manualInput?.getAttribute("placeholder") || "Speak or describe a UI… (Enter to build)";
 
-let activeFilePath = "public/studio/index.html";
+let activeFilePath = "index.html";
 let currentProjectFiles = {};
 
 const API_KEY_STORAGE = "gemini_api_key";
@@ -402,16 +402,18 @@ function renderOutput({ preserveIframe = false } = {}) {
   }
 
   if (!currentProjectFiles[activeFilePath]) {
-    activeFilePath = "public/studio/index.html";
+    activeFilePath = hasHtml ? "index.html" : "index.html";
   }
   renderFileTree();
   if (activeFileLabel) activeFileLabel.textContent = activeFilePath;
-  outputCode.textContent = currentProjectFiles[activeFilePath] || "";
+  outputCode.textContent = hasHtml
+    ? currentProjectFiles[activeFilePath] || ""
+    : "<!-- Generated HTML will appear here... -->";
 
   undoBtn.disabled = history.length === 0;
   redoBtn.disabled = redoStack.length === 0;
-  exportBtn.disabled = false;
-  if (copyCodeBtn) copyCodeBtn.disabled = false;
+  exportBtn.disabled = !hasHtml;
+  if (copyCodeBtn) copyCodeBtn.disabled = !hasHtml;
   updateElementEditorUi();
   persistSession();
 }
@@ -460,6 +462,10 @@ function performClear() {
 }
 
 async function performExport() {
+  if (!currentState.html || !currentState.html.trim()) {
+    setStatus("Generate a website first before exporting");
+    return false;
+  }
   try {
     setStatus("Packaging site .zip…", "default", { persist: true });
     const { fileCount, zipName } = await exportProjectZip(currentState.html || "");
