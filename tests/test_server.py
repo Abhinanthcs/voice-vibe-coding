@@ -49,6 +49,29 @@ class ExtractRenderableHtmlTests(unittest.TestCase):
         self.assertEqual(server.extract_renderable_html("Just an explanation."), "")
 
 
+class ExtractEditPatchTests(unittest.TestCase):
+    def test_parses_json_fence_and_sanitizes_attributes(self) -> None:
+        raw = (
+            "```json\n"
+            '{"styles": {"color": "#D9FF00", "fontFamily": "Playfair Display, serif"}, '
+            '"attributes": {"aria-label": "Hero title", "onclick": "alert(1)", "href": "javascript:void(0)"}, '
+            '"googleFont": "Playfair Display", '
+            '"summary": "Updated header font and color."}\n'
+            "```"
+        )
+        patch = server.extract_edit_patch(raw)
+        self.assertEqual(patch["styles"]["color"], "#D9FF00")
+        self.assertEqual(patch["googleFont"], "Playfair Display")
+        self.assertEqual(patch["attributes"], {"aria-label": "Hero title"})
+        self.assertNotIn("onclick", patch["attributes"])
+        self.assertNotIn("href", patch["attributes"])
+        self.assertEqual(patch["summary"], "Updated header font and color.")
+
+    def test_rejects_empty_or_non_applicable_patch(self) -> None:
+        with self.assertRaises(ValueError):
+            server.extract_edit_patch('{"summary": "Nothing changed"}')
+
+
 class StaticPathSecurityTests(unittest.TestCase):
     def test_allows_public_assets(self) -> None:
         self.assertTrue(server.is_allowed_static_path("/"))
@@ -131,6 +154,63 @@ class ServerHttpTests(unittest.TestCase):
                 self.assertEqual(body["interactionId"], "int-123")
                 self.assertIn("<h1>Dream</h1>", body["html"])
             mock_get_client.assert_called_once_with("client-override-key")
+
+    def test_edit_endpoint_returns_targeted_patch(self) -> None:
+        fake_interaction = SimpleNamespace(
+            id="int-edit-1",
+            output_text=json.dumps(
+                {
+                    "styles": {"color": "#D9FF00", "fontFamily": "Space Grotesk, sans-serif"},
+                    "googleFont": "Space Grotesk",
+                    "summary": "Changed header font and color.",
+                }
+            ),
+        )
+
+        class FakeClient:
+            def __init__(self) -> None:
+                self.interactions = SimpleNamespace(create=lambda **kwargs: fake_interaction)
+
+        with patch.object(server, "get_genai_client", return_value=FakeClient()):
+            req = urllib.request.Request(
+                self._url("/api/edit"),
+                data=json.dumps(
+                    {
+                        "instruction": "change this header font and color",
+                        "element": {
+                            "tag": "h1",
+                            "selector": "header > h1",
+                            "outerHTML": "<h1>Welcome</h1>",
+                            "computedStyle": {"color": "rgb(0, 0, 0)"},
+                        },
+                    }
+                ).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Gemini-Api-Key": "test-key",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(body["patch"]["styles"]["color"], "#D9FF00")
+                self.assertEqual(body["patch"]["googleFont"], "Space Grotesk")
+
+    def test_edit_endpoint_rejects_missing_element(self) -> None:
+        req = urllib.request.Request(
+            self._url("/api/edit"),
+            data=json.dumps({"instruction": "make it red"}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-Gemini-Api-Key": "test-key",
+            },
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=3)
+        self.assertEqual(ctx.exception.code, 400)
+        ctx.exception.close()
 
     def test_exports_vercel_handler(self) -> None:
         self.assertTrue(issubclass(server.handler, BaseHTTPRequestHandler))

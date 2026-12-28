@@ -1,5 +1,10 @@
 import { createSpeechController } from "./buttons/speech.js?v=7";
 import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js?v=7";
+import {
+  applyPatchToHtmlString,
+  formatElementLabel,
+  injectInspectorIntoHtml
+} from "./preview/elementEditor.js?v=8";
 
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");
@@ -41,6 +46,16 @@ const fileTreeEl = document.getElementById("fileTree");
 const activeFileLabel = document.getElementById("activeFileLabel");
 const promptChips = document.querySelectorAll(".prompt-chip");
 
+// Click-to-edit element selector controls
+const selectElementBtn = document.getElementById("selectElementBtn");
+const selectElementTooltip = document.getElementById("selectElementTooltip");
+const selectedElementBar = document.getElementById("selectedElementBar");
+const selectedElementLabel = document.getElementById("selectedElementLabel");
+const selectedElementPreview = document.getElementById("selectedElementPreview");
+const clearSelectionBtn = document.getElementById("clearSelectionBtn");
+const DEFAULT_INPUT_PLACEHOLDER =
+  manualInput?.getAttribute("placeholder") || "Speak or describe a UI… (Enter to build)";
+
 let activeFilePath = "public/studio/index.html";
 let currentProjectFiles = {};
 
@@ -62,6 +77,9 @@ let clearArmed = false;
 
 let voiceBuffer = [];
 let voiceBatchTimer = null;
+
+let isInspectMode = false;
+let selectedElement = null;
 
 let currentState = loadSavedSession();
 const history = [];
@@ -117,8 +135,122 @@ closeCodeBtn?.addEventListener("click", () => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && codePane?.classList.contains("open")) {
+  if (event.key !== "Escape") return;
+  if (codePane?.classList.contains("open")) {
     setCodeDrawerOpen(false);
+    return;
+  }
+  if (selectedElement || isInspectMode) {
+    clearElementSelection({ exitInspect: true });
+    setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
+  }
+});
+
+/* =========================================================
+   2B. CLICK-TO-EDIT ELEMENT INSPECTOR
+   ========================================================= */
+function postToPreview(message) {
+  if (!previewFrame || previewFrame.hidden || !previewFrame.contentWindow) return;
+  previewFrame.contentWindow.postMessage(message, "*");
+}
+
+function updateElementEditorUi() {
+  const hasHtml = Boolean(currentState.html && currentState.html.trim());
+  if (selectElementBtn) {
+    selectElementBtn.disabled = !hasHtml;
+    selectElementBtn.classList.toggle("active", isInspectMode && hasHtml);
+    selectElementBtn.setAttribute("aria-pressed", String(isInspectMode && hasHtml));
+  }
+  if (selectElementTooltip) {
+    selectElementTooltip.textContent = isInspectMode ? "Exit select mode" : "Select element";
+  }
+
+  const showChip = Boolean(selectedElement && hasHtml);
+  if (selectedElementBar) {
+    selectedElementBar.hidden = !showChip;
+  }
+  if (showChip && selectedElement) {
+    const label = formatElementLabel(selectedElement);
+    if (selectedElementLabel) selectedElementLabel.textContent = label;
+    if (selectedElementPreview) {
+      selectedElementPreview.textContent = selectedElement.textPreview
+        ? `"${selectedElement.textPreview}"`
+        : "";
+    }
+    if (manualInput) {
+      manualInput.placeholder = `Speak edit for ${label}… (e.g. "change font and color")`;
+    }
+  } else if (manualInput) {
+    manualInput.placeholder = isInspectMode && hasHtml
+      ? "Click any element in the preview to edit…"
+      : DEFAULT_INPUT_PLACEHOLDER;
+  }
+}
+
+function setInspectMode(enabled, { announce = true } = {}) {
+  const hasHtml = Boolean(currentState.html && currentState.html.trim());
+  isInspectMode = Boolean(enabled) && hasHtml;
+  postToPreview({ type: "vc:set-inspect", enabled: isInspectMode });
+  updateElementEditorUi();
+  if (announce && hasHtml) {
+    setStatus(
+      isInspectMode
+        ? "Select mode — click an element in preview"
+        : isListening
+          ? "Listening…"
+          : "Select mode off",
+      isListening ? "listening" : "default"
+    );
+  }
+}
+
+function clearElementSelection({ exitInspect = false } = {}) {
+  selectedElement = null;
+  postToPreview({ type: "vc:clear-selection" });
+  if (exitInspect) {
+    isInspectMode = false;
+    postToPreview({ type: "vc:set-inspect", enabled: false });
+  }
+  updateElementEditorUi();
+}
+
+selectElementBtn?.addEventListener("click", () => {
+  if (isInspectMode) {
+    clearElementSelection({ exitInspect: true });
+    setStatus(isListening ? "Listening…" : "Select mode off", isListening ? "listening" : "default");
+  } else {
+    setInspectMode(true);
+  }
+});
+
+clearSelectionBtn?.addEventListener("click", () => {
+  clearElementSelection({ exitInspect: true });
+  setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
+});
+
+previewFrame?.addEventListener("load", () => {
+  if (isInspectMode && currentState.html && currentState.html.trim()) {
+    postToPreview({ type: "vc:set-inspect", enabled: true });
+  }
+});
+
+window.addEventListener("message", (event) => {
+  if (!previewFrame?.contentWindow || event.source !== previewFrame.contentWindow) return;
+  const data = event.data;
+  if (!data || typeof data !== "object") return;
+
+  if (data.type === "vc:element-selected" && data.payload) {
+    selectedElement = data.payload;
+    updateElementEditorUi();
+    const label = formatElementLabel(selectedElement);
+    setStatus(
+      isListening ? `Listening — editing ${label}` : `Selected ${label} — speak or type an edit`,
+      isListening ? "listening" : "default"
+    );
+    logMessage(`Selected ${label} (${selectedElement.selector || selectedElement.tag}) for targeted edit.`);
+  } else if (data.type === "vc:inspect-exit") {
+    clearElementSelection({ exitInspect: true });
+    setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
   }
 });
 
@@ -250,18 +382,23 @@ function renderFileTree() {
   });
 }
 
-function renderOutput() {
+function renderOutput({ preserveIframe = false } = {}) {
   const hasHtml = Boolean(currentState.html && currentState.html.trim());
   currentProjectFiles = buildProjectFiles(hasHtml ? currentState.html : "");
 
   if (hasHtml) {
-    previewFrame.srcdoc = currentState.html;
+    if (!preserveIframe) {
+      previewFrame.srcdoc = injectInspectorIntoHtml(currentState.html);
+    }
     previewFrame.hidden = false;
     emptyState.hidden = true;
   } else {
     previewFrame.removeAttribute("srcdoc");
     previewFrame.hidden = true;
     emptyState.hidden = false;
+    if (selectedElement || isInspectMode) {
+      clearElementSelection({ exitInspect: true });
+    }
   }
 
   if (!currentProjectFiles[activeFilePath]) {
@@ -275,6 +412,7 @@ function renderOutput() {
   redoBtn.disabled = redoStack.length === 0;
   exportBtn.disabled = false;
   if (copyCodeBtn) copyCodeBtn.disabled = false;
+  updateElementEditorUi();
   persistSession();
 }
 
@@ -361,6 +499,28 @@ function handleLocalVoiceCommand(rawTranscript) {
   }
   if (normalized === "stop listening" || normalized === "stop mic") {
     speech?.stop();
+    return true;
+  }
+  if (
+    normalized === "select element" ||
+    normalized === "edit element" ||
+    normalized === "inspect mode"
+  ) {
+    if (!currentState.html || !currentState.html.trim()) {
+      setStatus("Generate a page first to select elements");
+      return true;
+    }
+    setInspectMode(true);
+    return true;
+  }
+  if (
+    normalized === "stop editing" ||
+    normalized === "deselect" ||
+    normalized === "exit select" ||
+    normalized === "clear selection"
+  ) {
+    clearElementSelection({ exitInspect: true });
+    setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
     return true;
   }
   return false;
@@ -467,9 +627,100 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false } = {})
   }
 }
 
+async function sendTargetedEditToGemini(rawInstruction, { clearInputOnSuccess = false } = {}) {
+  const instruction = String(rawInstruction || "").trim();
+  const target = selectedElement ? { ...selectedElement } : null;
+  if (!instruction || !target || !currentState.html) return;
+
+  if (!hasServerKey && !getClientApiKey()) {
+    const errMsg = "Set GEMINI_API_KEY in the server environment (.env) to edit elements.";
+    setStatus(errMsg, "error");
+    logMessage(errMsg, true);
+    return;
+  }
+
+  const label = formatElementLabel(target);
+  activeAbortController = new AbortController();
+  setGeneratingState(true);
+  setStatus(`Editing ${label}: "${instruction}"…`, "default", { persist: true });
+  logMessage(`Targeted edit (${label}): "${instruction}"`);
+
+  try {
+    const headers = { "Content-Type": "application/json" };
+    const clientKey = getClientApiKey();
+    if (clientKey) {
+      headers["X-Gemini-Api-Key"] = clientKey;
+    }
+
+    const res = await fetch("/api/edit", {
+      method: "POST",
+      headers,
+      signal: activeAbortController.signal,
+      body: JSON.stringify({
+        instruction,
+        element: {
+          tag: target.tag,
+          selector: target.selector,
+          outerHTML: target.outerHTML,
+          computedStyle: target.computedStyle
+        }
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Edit request failed (${res.status})`);
+    }
+
+    const patch = data.patch;
+    if (!patch || typeof patch !== "object") {
+      throw new Error("Server returned an empty edit patch.");
+    }
+
+    const nextHtml = applyPatchToHtmlString(currentState.html, target, patch);
+    pushHistory(currentState);
+    redoStack.length = 0;
+
+    currentState = {
+      ...currentState,
+      html: nextHtml
+    };
+
+    postToPreview({
+      type: "vc:apply-patch",
+      target: { path: target.path, selector: target.selector },
+      patch
+    });
+    renderOutput({ preserveIframe: true });
+    if (clearInputOnSuccess) {
+      manualInput.value = "";
+    }
+
+    const summary = patch.summary || `Updated ${label}`;
+    logMessage(`Applied edit to ${label}: ${summary}`);
+    setStatus(isListening ? `Listening… (${summary})` : summary, isListening ? "listening" : "default");
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      setStatus(isListening ? "Listening… (cancelled)" : "Edit cancelled");
+      logMessage("Element edit cancelled by user.");
+    } else {
+      const msg = err instanceof Error ? err.message : String(err);
+      setStatus(`Error: ${msg}`, "error");
+      logMessage(msg, true);
+    }
+  } finally {
+    activeAbortController = null;
+    setGeneratingState(false);
+  }
+}
+
 function enqueuePrompt(rawText, options = {}) {
   const text = String(rawText || "").trim();
   if (!text) return;
+  if (selectedElement && currentState.html && currentState.html.trim()) {
+    requestQueue = requestQueue.then(() => sendTargetedEditToGemini(text, options));
+    return;
+  }
   requestQueue = requestQueue.then(() => sendPromptToGemini(text, options));
 }
 

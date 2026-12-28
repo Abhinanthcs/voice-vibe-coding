@@ -130,10 +130,12 @@ select option {
   transform: translateX(0);
 }
 
-#toggleCodeBtn.active {
+#toggleCodeBtn.active,
+#selectElementBtn.active {
   border-color: #d9ff00;
-  background: rgba(217, 255, 0, 0.12);
+  background: rgba(217, 255, 0, 0.14);
   color: #d9ff00;
+  box-shadow: 0 0 18px rgba(217, 255, 0, 0.22);
 }
 
 /* Ambient #D9FF00 halo for empty state */

@@ -22,6 +22,8 @@ KB_PATH = BASE_DIR / "voice_website_builder_reference.json"
 MODEL_ID = "gemini-3.5-flash-lite"
 MAX_BODY_BYTES = 1_000_000
 MAX_MESSAGE_CHARS = 20_000
+MAX_INSTRUCTION_CHARS = 4_000
+MAX_ELEMENT_HTML_CHARS = 16_000
 ALLOWED_STATIC_ROOT_FILES = {"/", "/index.html"}
 ALLOWED_STATIC_PREFIX = "/canvas/"
 
@@ -70,6 +72,100 @@ def build_system_prompt(kb: str) -> str:
         "work reliably in a sandboxed iframe. Only include brief explanatory text when "
         f"falling back beyond kb or fixing an error.\n\n{kb}"
     )
+
+
+def build_edit_system_prompt() -> str:
+    """Build the system instruction for targeted single-element DOM edits."""
+    return (
+        "You are a precision front-end CSS/DOM editor. The user selected a single element "
+        "in an existing webpage and wants a targeted edit to ONLY that element without "
+        "regenerating the whole page.\n"
+        "Respond with ONLY a valid JSON object (no prose, no full HTML document) with any "
+        "of these optional fields:\n"
+        "{\n"
+        '  "styles": { "camelCaseOrKebabCssProp": "value" },\n'
+        '  "textContent": "new plain text if changing text only",\n'
+        '  "innerHTML": "new inner HTML only if child markup must change",\n'
+        '  "outerHTML": "replacement element HTML only if the tag itself must change",\n'
+        '  "attributes": { "attrName": "attrValue" },\n'
+        '  "removeAttributes": ["attrName"],\n'
+        '  "googleFont": "Optional Google Font family name if the user asked for a specific web font",\n'
+        '  "summary": "Brief 1-sentence description of the applied change"\n'
+        "}\n"
+        "Rules:\n"
+        "- Prefer `styles` for colors, fonts, typography, spacing, borders, shadows, alignment, and backgrounds.\n"
+        "- Only include keys that should actually change. Omit or set unused keys to null.\n"
+        "- Never output <script> tags, inline event handler attributes (on*), or javascript: URLs.\n"
+        "- If setting a web font (e.g. Playfair Display, Space Grotesk, JetBrains Mono), put the exact family "
+        "name in `googleFont` and set `styles.fontFamily` to use it with a sensible fallback.\n"
+        "- Always include a concise `summary`."
+    )
+
+
+def extract_edit_patch(raw_text: str) -> dict[str, Any]:
+    """Parse and sanitize a JSON element edit patch from Gemini's response."""
+    text = (raw_text or "").strip()
+    if not text:
+        raise ValueError("Empty edit response from model")
+
+    fence_match = re.search(r"```(?:json)?[ \t]*\r?\n([\s\S]*?)```", text, re.IGNORECASE)
+    candidate = fence_match.group(1).strip() if fence_match else text
+
+    parsed: Any = None
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError:
+        obj_match = re.search(r"\{[\s\S]*\}", candidate)
+        if not obj_match:
+            raise ValueError("Model did not return a valid JSON edit patch") from None
+        parsed = json.loads(obj_match.group(0))
+
+    if not isinstance(parsed, dict):
+        raise ValueError("Edit patch must be a JSON object")
+
+    patch: dict[str, Any] = {}
+
+    raw_styles = parsed.get("styles")
+    if isinstance(raw_styles, dict):
+        styles: dict[str, str] = {}
+        for k, v in raw_styles.items():
+            if isinstance(k, str) and v is not None and k.strip():
+                styles[k.strip()] = str(v)
+        if styles:
+            patch["styles"] = styles
+
+    raw_attrs = parsed.get("attributes")
+    if isinstance(raw_attrs, dict):
+        attrs: dict[str, str] = {}
+        for k, v in raw_attrs.items():
+            key = str(k).strip()
+            if not key or key.lower().startswith("on"):
+                continue
+            if v is not None:
+                val = str(v)
+                if val.strip().lower().startswith("javascript:"):
+                    continue
+                attrs[key] = val
+        if attrs:
+            patch["attributes"] = attrs
+
+    raw_remove = parsed.get("removeAttributes")
+    if isinstance(raw_remove, list):
+        remove_attrs = [str(a).strip() for a in raw_remove if isinstance(a, str) and a.strip()]
+        if remove_attrs:
+            patch["removeAttributes"] = remove_attrs
+
+    for field in ("textContent", "innerHTML", "outerHTML", "googleFont", "summary"):
+        val = parsed.get(field)
+        if isinstance(val, str) and val.strip():
+            patch[field] = val if field in ("textContent", "innerHTML", "outerHTML") else val.strip()
+
+    if not any(
+        k in patch for k in ("styles", "textContent", "innerHTML", "outerHTML", "attributes", "removeAttributes")
+    ):
+        raise ValueError("Edit patch contained no applicable changes")
+
+    return patch
 
 
 def get_server_api_key() -> str:
@@ -248,6 +344,7 @@ def wrap_html_document(body_html: str, css_text: str, js_text: str) -> str:
 
 load_env_file(BASE_DIR / ".env")
 SYSTEM_PROMPT = build_system_prompt(load_knowledge_base())
+EDIT_SYSTEM_PROMPT = build_edit_system_prompt()
 
 
 class VoiceBuilderHandler(SimpleHTTPRequestHandler):
@@ -311,39 +408,26 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
-    def do_POST(self) -> None:
-        clean_path = unquote(urlsplit(self.path).path)
-        if clean_path != "/api/chat":
-            self.send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
-            return
+    def _resolve_api_key(self, data: dict[str, Any]) -> str:
+        # Client-provided API key overrides the server environment key when supplied.
+        return (
+            str(self.headers.get("X-Gemini-Api-Key") or "").strip()
+            or str(data.get("apiKey") or "").strip()
+            or get_server_api_key()
+        )
 
-        try:
-            content_length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
-            return
+    def _send_missing_key_error(self) -> None:
+        self.send_json(
+            HTTPStatus.BAD_REQUEST,
+            {
+                "error": (
+                    "Missing Gemini API key. Set GEMINI_API_KEY in the server environment "
+                    "(or .env) or enter your API key in the sidebar."
+                )
+            },
+        )
 
-        if content_length <= 0:
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Request body cannot be empty"})
-            return
-        if content_length > MAX_BODY_BYTES:
-            self.send_json(
-                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-                {"error": "Request body exceeds maximum allowed size"},
-            )
-            return
-
-        raw_body = self.rfile.read(content_length)
-        try:
-            data = json.loads(raw_body.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body"})
-            return
-
-        if not isinstance(data, dict):
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "JSON payload must be an object"})
-            return
-
+    def _handle_chat(self, data: dict[str, Any]) -> None:
         message = str(data.get("message") or "").strip()
         if not message:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Message cannot be empty"})
@@ -360,22 +444,9 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
             raw_prev_id.strip() if isinstance(raw_prev_id, str) and raw_prev_id.strip() else None
         )
 
-        # Client-provided API key overrides the server environment key when supplied.
-        api_key = (
-            str(self.headers.get("X-Gemini-Api-Key") or "").strip()
-            or str(data.get("apiKey") or "").strip()
-            or get_server_api_key()
-        )
+        api_key = self._resolve_api_key(data)
         if not api_key:
-            self.send_json(
-                HTTPStatus.BAD_REQUEST,
-                {
-                    "error": (
-                        "Missing Gemini API key. Set GEMINI_API_KEY in the server environment "
-                        "(or .env) or enter your API key in the sidebar."
-                    )
-                },
-            )
+            self._send_missing_key_error()
             return
 
         try:
@@ -407,6 +478,111 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
                 HTTPStatus.BAD_GATEWAY,
                 {"error": f"Gemini API request failed ({type(exc).__name__}). Check API key and network."},
             )
+
+    def _handle_edit(self, data: dict[str, Any]) -> None:
+        instruction = str(data.get("instruction") or "").strip()
+        if not instruction:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Edit instruction cannot be empty"})
+            return
+        if len(instruction) > MAX_INSTRUCTION_CHARS:
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": f"Instruction exceeds {MAX_INSTRUCTION_CHARS} characters"},
+            )
+            return
+
+        element = data.get("element")
+        if not isinstance(element, dict):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Selected element context is required"})
+            return
+
+        outer_html = str(element.get("outerHTML") or "").strip()
+        if not outer_html:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Selected element outerHTML is required"})
+            return
+        if len(outer_html) > MAX_ELEMENT_HTML_CHARS:
+            outer_html = outer_html[:MAX_ELEMENT_HTML_CHARS]
+
+        api_key = self._resolve_api_key(data)
+        if not api_key:
+            self._send_missing_key_error()
+            return
+
+        element_context = {
+            "tag": str(element.get("tag") or "").strip()[:64],
+            "selector": str(element.get("selector") or "").strip()[:512],
+            "outerHTML": outer_html,
+            "computedStyle": element.get("computedStyle") if isinstance(element.get("computedStyle"), dict) else {},
+        }
+        prompt = (
+            f"User edit instruction: {instruction}\n\n"
+            f"Selected element:\n{json.dumps(element_context, ensure_ascii=False)}"
+        )
+
+        try:
+            client = get_genai_client(api_key)
+            interaction = client.interactions.create(
+                model=MODEL_ID,
+                input=prompt,
+                system_instruction=EDIT_SYSTEM_PROMPT,
+            )
+            output_text = interaction.output_text or ""
+            patch = extract_edit_patch(output_text)
+            self.send_json(
+                HTTPStatus.OK,
+                {
+                    "patch": patch,
+                    "output": output_text,
+                    "model": MODEL_ID,
+                },
+            )
+        except ValueError as exc:
+            print(f"[ERROR] Invalid edit patch response: {exc!r}", file=sys.stderr)
+            self.send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            print(f"[ERROR] Gemini API edit request failed: {exc!r}", file=sys.stderr)
+            self.send_json(
+                HTTPStatus.BAD_GATEWAY,
+                {"error": f"Gemini API edit request failed ({type(exc).__name__}). Check API key and network."},
+            )
+
+    def do_POST(self) -> None:
+        clean_path = unquote(urlsplit(self.path).path)
+        if clean_path not in ("/api/chat", "/api/edit"):
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
+            return
+
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length"})
+            return
+
+        if content_length <= 0:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Request body cannot be empty"})
+            return
+        if content_length > MAX_BODY_BYTES:
+            self.send_json(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                {"error": "Request body exceeds maximum allowed size"},
+            )
+            return
+
+        raw_body = self.rfile.read(content_length)
+        try:
+            data = json.loads(raw_body.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid JSON body"})
+            return
+
+        if not isinstance(data, dict):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "JSON payload must be an object"})
+            return
+
+        if clean_path == "/api/edit":
+            self._handle_edit(data)
+            return
+        self._handle_chat(data)
 
 
 # Exported top-level handler for Vercel's Python runtime.
