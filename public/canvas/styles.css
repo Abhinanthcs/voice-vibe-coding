@@ -132,7 +132,8 @@ select option {
 
 #toggleCodeBtn.active,
 #selectElementBtn.active,
-#fullscreenBtn.active {
+#fullscreenBtn.active,
+#attachImageBtn.active {
   border-color: #d9ff00;
   background: rgba(217, 255, 0, 0.14);
   color: #d9ff00;

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
 from collections import OrderedDict
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -20,10 +22,18 @@ BASE_DIR = Path(__file__).resolve().parent
 PUBLIC_DIR = BASE_DIR / "public"
 KB_PATH = BASE_DIR / "voice_website_builder_reference.json"
 MODEL_ID = "gemini-3.5-flash-lite"
-MAX_BODY_BYTES = 1_000_000
+MAX_BODY_BYTES = 8_000_000
 MAX_MESSAGE_CHARS = 20_000
 MAX_INSTRUCTION_CHARS = 4_000
 MAX_ELEMENT_HTML_CHARS = 16_000
+MAX_IMAGE_BYTES = 4_500_000
+ALLOWED_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+DEFAULT_IMAGE_PROMPT = (
+    "Rebuild the attached screenshot, wireframe, or rough sketch as a complete, clean, "
+    "responsive HTML5 webpage with embedded CSS and JavaScript. Match the layout hierarchy, "
+    "sections, typography, spacing, and visual style closely, while turning rough sketch "
+    "elements into polished production-ready UI components."
+)
 ALLOWED_STATIC_ROOT_FILES = {"/", "/index.html"}
 ALLOWED_STATIC_PREFIX = "/canvas/"
 
@@ -342,6 +352,58 @@ def wrap_html_document(body_html: str, css_text: str, js_text: str) -> str:
     )
 
 
+def parse_image_payload(raw_image: Any) -> dict[str, str]:
+    """Validate and normalize a base64 image upload for Gemini's Interactions API."""
+    if not isinstance(raw_image, dict):
+        raise ValueError("Image payload must be an object with 'data' and 'mimeType'")
+
+    raw_data = raw_image.get("data")
+    if not isinstance(raw_data, str) or not raw_data.strip():
+        raise ValueError("Image data is required")
+
+    data_str = raw_data.strip()
+    mime_type = str(raw_image.get("mimeType") or raw_image.get("mime_type") or "").strip().lower()
+
+    if data_str.startswith("data:"):
+        match = re.match(r"^data:([^;,]+);base64,([\s\S]+)$", data_str, re.IGNORECASE)
+        if not match:
+            raise ValueError("Invalid image data URL")
+        if not mime_type:
+            mime_type = match.group(1).strip().lower()
+        data_str = match.group(2)
+
+    if mime_type == "image/jpg":
+        mime_type = "image/jpeg"
+    if mime_type not in ALLOWED_IMAGE_MIME_TYPES:
+        allowed = ", ".join(sorted(ALLOWED_IMAGE_MIME_TYPES))
+        raise ValueError(f"Unsupported image type '{mime_type}'. Allowed: {allowed}")
+
+    clean_b64 = re.sub(r"\s+", "", data_str)
+    if not clean_b64:
+        raise ValueError("Image data is empty")
+
+    # Fast size check before decoding.
+    estimated_bytes = (len(clean_b64) * 3) // 4
+    if estimated_bytes > MAX_IMAGE_BYTES + 256:
+        raise ValueError("Image exceeds maximum allowed size (4.5 MB)")
+
+    try:
+        decoded = base64.b64decode(clean_b64, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError("Image data is not valid base64") from None
+
+    if not decoded:
+        raise ValueError("Image data is empty")
+    if len(decoded) > MAX_IMAGE_BYTES:
+        raise ValueError("Image exceeds maximum allowed size (4.5 MB)")
+
+    return {
+        "type": "image",
+        "data": clean_b64,
+        "mime_type": mime_type,
+    }
+
+
 load_env_file(BASE_DIR / ".env")
 SYSTEM_PROMPT = build_system_prompt(load_knowledge_base())
 EDIT_SYSTEM_PROMPT = build_edit_system_prompt()
@@ -429,8 +491,18 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
 
     def _handle_chat(self, data: dict[str, Any]) -> None:
         message = str(data.get("message") or "").strip()
-        if not message:
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Message cannot be empty"})
+        raw_image = data.get("image")
+        image_content: dict[str, str] | None = None
+
+        if raw_image is not None:
+            try:
+                image_content = parse_image_payload(raw_image)
+            except ValueError as exc:
+                self.send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+
+        if not message and image_content is None:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "Message or image is required"})
             return
         if len(message) > MAX_MESSAGE_CHARS:
             self.send_json(
@@ -438,6 +510,16 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
                 {"error": f"Message exceeds {MAX_MESSAGE_CHARS} characters"},
             )
             return
+
+        effective_message = message or DEFAULT_IMAGE_PROMPT
+        model_input: Any = (
+            [
+                {"type": "text", "text": effective_message},
+                image_content,
+            ]
+            if image_content is not None
+            else effective_message
+        )
 
         raw_prev_id = data.get("previousInteractionId")
         previous_interaction_id = (
@@ -453,7 +535,7 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
             client = get_genai_client(api_key)
             request_kwargs: dict[str, Any] = {
                 "model": MODEL_ID,
-                "input": message,
+                "input": model_input,
                 "system_instruction": SYSTEM_PROMPT,
             }
             if previous_interaction_id:

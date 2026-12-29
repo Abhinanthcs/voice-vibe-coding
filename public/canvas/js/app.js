@@ -58,6 +58,13 @@ const fullscreenEnterIcon = document.getElementById("fullscreenEnterIcon");
 const fullscreenExitIcon = document.getElementById("fullscreenExitIcon");
 const fullscreenTooltip = document.getElementById("fullscreenTooltip");
 const exitFullscreenBtn = document.getElementById("exitFullscreenBtn");
+const attachImageBtn = document.getElementById("attachImageBtn");
+const imageFileInput = document.getElementById("imageFileInput");
+const attachedImageBar = document.getElementById("attachedImageBar");
+const attachedImageThumb = document.getElementById("attachedImageThumb");
+const attachedImageName = document.getElementById("attachedImageName");
+const removeImageBtn = document.getElementById("removeImageBtn");
+const dropZoneOverlay = document.getElementById("dropZoneOverlay");
 const DEFAULT_INPUT_PLACEHOLDER =
   manualInput?.getAttribute("placeholder") || "Speak or describe a UI… (Enter to build)";
 
@@ -70,6 +77,10 @@ const VOICE_BATCH_DELAY_MS = 950;
 const MAX_HISTORY_ITEMS = 25;
 const TOAST_AUTO_HIDE_MS = 3200;
 const CLEAR_CONFIRM_MS = 3000;
+const MAX_RAW_IMAGE_BYTES = 12 * 1024 * 1024;
+const MAX_IMAGE_DIMENSION = 1600;
+const TARGET_IMAGE_BASE64_BYTES = 2_400_000;
+const ALLOWED_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 
 let isListening = false;
 let isGenerating = false;
@@ -86,6 +97,8 @@ let voiceBatchTimer = null;
 let isInspectMode = false;
 let selectedElement = null;
 let isPreviewFullscreenFallback = false;
+let pendingImage = null;
+let dragDepth = 0;
 
 let currentState = loadSavedSession();
 const history = [];
@@ -153,8 +166,178 @@ document.addEventListener("keydown", (event) => {
   if (selectedElement || isInspectMode) {
     clearElementSelection({ exitInspect: true });
     setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
+    return;
+  }
+  if (pendingImage) {
+    clearPendingImage();
+    setStatus(isListening ? "Listening…" : "Removed attached image", isListening ? "listening" : "default");
   }
 });
+
+/* =========================================================
+   2B. SCREENSHOT / SKETCH-TO-SITE IMAGE ATTACHMENTS
+   ========================================================= */
+function updateAttachedImageUi() {
+  if (!attachedImageBar) return;
+  if (pendingImage) {
+    attachedImageBar.hidden = false;
+    if (attachedImageThumb) {
+      attachedImageThumb.src = pendingImage.dataUrl;
+    }
+    if (attachedImageName) {
+      const dims =
+        pendingImage.width && pendingImage.height
+          ? ` (${pendingImage.width}×${pendingImage.height})`
+          : "";
+      attachedImageName.textContent = `${pendingImage.name}${dims}`;
+    }
+    attachImageBtn?.classList.add("active");
+    if (manualInput && !selectedElement) {
+      manualInput.setAttribute(
+        "placeholder",
+        "Optional: describe tweaks for this image… (Enter to build)"
+      );
+    }
+    return;
+  }
+
+  attachedImageBar.hidden = true;
+  if (attachedImageThumb) {
+    attachedImageThumb.src = "";
+  }
+  attachImageBtn?.classList.remove("active");
+  if (manualInput && !selectedElement) {
+    manualInput.setAttribute("placeholder", DEFAULT_INPUT_PLACEHOLDER);
+  }
+}
+
+function clearPendingImage() {
+  pendingImage = null;
+  if (imageFileInput) {
+    imageFileInput.value = "";
+  }
+  updateAttachedImageUi();
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read image file."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not decode image."));
+    img.src = src;
+  });
+}
+
+function splitDataUrl(dataUrl, fallbackMime) {
+  const match = String(dataUrl || "").match(/^data:([^;,]+);base64,([\s\S]+)$/i);
+  if (!match) {
+    throw new Error("Invalid image encoding.");
+  }
+  return {
+    mimeType: (match[1] || fallbackMime || "image/png").toLowerCase(),
+    data: match[2]
+  };
+}
+
+async function prepareImageAttachment(file) {
+  const rawMime = String(file.type || "").toLowerCase();
+  const normalizedMime = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
+  if (!ALLOWED_IMAGE_TYPES.has(normalizedMime)) {
+    throw new Error("Use a PNG, JPG, WebP, or GIF image.");
+  }
+  if (file.size > MAX_RAW_IMAGE_BYTES) {
+    throw new Error("Image is too large (max 12 MB).");
+  }
+
+  const originalDataUrl = await readFileAsDataUrl(file);
+  let img = null;
+  try {
+    img = await loadImageElement(originalDataUrl);
+  } catch {
+    img = null;
+  }
+
+  const origW = img?.naturalWidth || 0;
+  const origH = img?.naturalHeight || 0;
+  let finalDataUrl = originalDataUrl;
+  let outW = origW;
+  let outH = origH;
+
+  const needsResize =
+    img &&
+    normalizedMime !== "image/gif" &&
+    (origW > MAX_IMAGE_DIMENSION ||
+      origH > MAX_IMAGE_DIMENSION ||
+      originalDataUrl.length > TARGET_IMAGE_BASE64_BYTES);
+
+  if (needsResize) {
+    const scale = Math.min(1, MAX_IMAGE_DIMENSION / Math.max(origW, origH));
+    outW = Math.max(1, Math.round(origW * scale));
+    outH = Math.max(1, Math.round(origH * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = outW;
+    canvas.height = outH;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.drawImage(img, 0, 0, outW, outH);
+      const targetMime = normalizedMime === "image/png" ? "image/webp" : "image/jpeg";
+      const candidate = canvas.toDataURL(targetMime, 0.86);
+      if (candidate.startsWith("data:image/")) {
+        finalDataUrl = candidate;
+      }
+    }
+  }
+
+  const { mimeType, data } = splitDataUrl(finalDataUrl, normalizedMime);
+  if (data.length > 6_000_000) {
+    throw new Error("Image is still too large after compression.");
+  }
+
+  return {
+    dataUrl: finalDataUrl,
+    data,
+    mimeType,
+    name: file.name || `pasted-image.${mimeType.split("/")[1] || "png"}`,
+    width: outW,
+    height: outH
+  };
+}
+
+async function handleImageFile(file) {
+  if (!file) return;
+  try {
+    setStatus("Loading image…", "default", { persist: true });
+    pendingImage = await prepareImageAttachment(file);
+    updateAttachedImageUi();
+    setStatus("Image ready — press Send or add instructions", "default");
+    logMessage(`Attached image: ${pendingImage.name}`);
+    workspace?.scrollIntoView({ behavior: "smooth", block: "start" });
+    manualInput?.focus();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Could not attach image.";
+    setStatus(msg, "error");
+    logMessage(msg, true);
+  }
+}
+
+function hasDraggedFiles(event) {
+  const types = Array.from(event.dataTransfer?.types || []);
+  return types.includes("Files");
+}
+
+function setDropOverlayVisible(visible) {
+  if (!dropZoneOverlay) return;
+  dropZoneOverlay.hidden = !visible;
+}
 
 /* =========================================================
    2A. FULL-SCREEN PREVIEW
@@ -636,9 +819,10 @@ async function checkServerHealth() {
   }
 }
 
-async function sendPromptToGemini(rawText, { clearInputOnSuccess = false } = {}) {
+async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image = null } = {}) {
   const message = String(rawText || "").trim();
-  if (!message) return;
+  const attachedImage = image && image.data ? image : null;
+  if (!message && !attachedImage) return;
 
   if (!hasServerKey && !getClientApiKey()) {
     const errMsg = "Set GEMINI_API_KEY in the server environment (.env) to generate.";
@@ -649,8 +833,17 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false } = {})
 
   activeAbortController = new AbortController();
   setGeneratingState(true);
-  setStatus(`Building: "${message}"…`, "default", { persist: true });
-  logMessage(`Prompt: "${message}"`);
+  const statusLabel = attachedImage
+    ? message
+      ? `Rebuilding from image: "${message}"…`
+      : "Rebuilding webpage from attached image…"
+    : `Building: "${message}"…`;
+  setStatus(statusLabel, "default", { persist: true });
+  logMessage(
+    attachedImage
+      ? `Prompt (with image ${attachedImage.name || "upload"}): "${message || "Rebuild layout"}"`
+      : `Prompt: "${message}"`
+  );
 
   try {
     const headers = { "Content-Type": "application/json" };
@@ -659,14 +852,22 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false } = {})
       headers["X-Gemini-Api-Key"] = clientKey;
     }
 
+    const payload = {
+      message,
+      previousInteractionId: currentState.interactionId
+    };
+    if (attachedImage) {
+      payload.image = {
+        data: attachedImage.data,
+        mimeType: attachedImage.mimeType
+      };
+    }
+
     const res = await fetch("/api/chat", {
       method: "POST",
       headers,
       signal: activeAbortController.signal,
-      body: JSON.stringify({
-        message,
-        previousInteractionId: currentState.interactionId
-      })
+      body: JSON.stringify(payload)
     });
 
     const data = await res.json().catch(() => ({}));
@@ -689,6 +890,9 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false } = {})
     renderOutput();
     if (clearInputOnSuccess) {
       manualInput.value = "";
+    }
+    if (attachedImage && pendingImage && pendingImage.data === attachedImage.data) {
+      clearPendingImage();
     }
 
     if (nextHtml) {
@@ -806,12 +1010,16 @@ async function sendTargetedEditToGemini(rawInstruction, { clearInputOnSuccess = 
 
 function enqueuePrompt(rawText, options = {}) {
   const text = String(rawText || "").trim();
-  if (!text) return;
-  if (selectedElement && currentState.html && currentState.html.trim()) {
+  const image = options.image || pendingImage;
+  if (!text && !image) return;
+  if (!image && selectedElement && currentState.html && currentState.html.trim()) {
     requestQueue = requestQueue.then(() => sendTargetedEditToGemini(text, options));
     return;
   }
-  requestQueue = requestQueue.then(() => sendPromptToGemini(text, options));
+  const capturedImage = image ? { ...image } : null;
+  requestQueue = requestQueue.then(() =>
+    sendPromptToGemini(text, { ...options, image: capturedImage })
+  );
 }
 
 function flushVoiceBuffer() {
@@ -998,6 +1206,70 @@ manualInput.addEventListener("keydown", (event) => {
     flushVoiceBuffer();
     enqueuePrompt(manualInput.value, { clearInputOnSuccess: true });
   }
+});
+
+// Screenshot / Sketch-to-Site: file picker, drag & drop, and clipboard paste
+attachImageBtn?.addEventListener("click", () => {
+  imageFileInput?.click();
+});
+
+imageFileInput?.addEventListener("change", () => {
+  const file = imageFileInput.files?.[0];
+  if (file) {
+    handleImageFile(file);
+  }
+});
+
+removeImageBtn?.addEventListener("click", () => {
+  clearPendingImage();
+  setStatus(isListening ? "Listening…" : "Removed attached image");
+});
+
+workspace?.addEventListener("dragenter", (event) => {
+  if (!hasDraggedFiles(event)) return;
+  event.preventDefault();
+  dragDepth += 1;
+  setDropOverlayVisible(true);
+});
+
+workspace?.addEventListener("dragover", (event) => {
+  if (!hasDraggedFiles(event)) return;
+  event.preventDefault();
+  if (event.dataTransfer) {
+    event.dataTransfer.dropEffect = "copy";
+  }
+});
+
+workspace?.addEventListener("dragleave", (event) => {
+  if (!hasDraggedFiles(event)) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) {
+    setDropOverlayVisible(false);
+  }
+});
+
+workspace?.addEventListener("drop", (event) => {
+  if (!hasDraggedFiles(event)) return;
+  event.preventDefault();
+  dragDepth = 0;
+  setDropOverlayVisible(false);
+  const files = Array.from(event.dataTransfer?.files || []);
+  const imageFile = files.find((f) => String(f.type || "").startsWith("image/"));
+  if (imageFile) {
+    handleImageFile(imageFile);
+  } else {
+    setStatus("Drop a PNG, JPG, WebP, or GIF image.", "error");
+  }
+});
+
+document.addEventListener("paste", (event) => {
+  const items = Array.from(event.clipboardData?.items || []);
+  const imageItem = items.find((item) => item.kind === "file" && item.type.startsWith("image/"));
+  if (!imageItem) return;
+  const file = imageItem.getAsFile();
+  if (!file) return;
+  event.preventDefault();
+  handleImageFile(file);
 });
 
 // Initialize

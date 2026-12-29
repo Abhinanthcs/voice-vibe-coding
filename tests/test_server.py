@@ -72,6 +72,32 @@ class ExtractEditPatchTests(unittest.TestCase):
             server.extract_edit_patch('{"summary": "Nothing changed"}')
 
 
+class ParseImagePayloadTests(unittest.TestCase):
+    SAMPLE_PNG_B64 = (
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+    )
+
+    def test_accepts_raw_base64_and_data_url(self) -> None:
+        parsed = server.parse_image_payload(
+            {"data": self.SAMPLE_PNG_B64, "mimeType": "image/png"}
+        )
+        self.assertEqual(parsed["type"], "image")
+        self.assertEqual(parsed["mime_type"], "image/png")
+        self.assertEqual(parsed["data"], self.SAMPLE_PNG_B64)
+
+        parsed_url = server.parse_image_payload(
+            {"data": f"data:image/png;base64,{self.SAMPLE_PNG_B64}"}
+        )
+        self.assertEqual(parsed_url["mime_type"], "image/png")
+        self.assertEqual(parsed_url["data"], self.SAMPLE_PNG_B64)
+
+    def test_rejects_unsupported_mime_and_invalid_base64(self) -> None:
+        with self.assertRaises(ValueError):
+            server.parse_image_payload({"data": self.SAMPLE_PNG_B64, "mimeType": "image/svg+xml"})
+        with self.assertRaises(ValueError):
+            server.parse_image_payload({"data": "not-valid-base64!!!", "mimeType": "image/png"})
+
+
 class StaticPathSecurityTests(unittest.TestCase):
     def test_allows_public_assets(self) -> None:
         self.assertTrue(server.is_allowed_static_path("/"))
@@ -201,6 +227,66 @@ class ServerHttpTests(unittest.TestCase):
         req = urllib.request.Request(
             self._url("/api/edit"),
             data=json.dumps({"instruction": "make it red"}).encode("utf-8"),
+            headers={
+                "Content-Type": "application/json",
+                "X-Gemini-Api-Key": "test-key",
+            },
+            method="POST",
+        )
+        with self.assertRaises(urllib.error.HTTPError) as ctx:
+            urllib.request.urlopen(req, timeout=3)
+        self.assertEqual(ctx.exception.code, 400)
+        ctx.exception.close()
+
+    def test_chat_accepts_multimodal_image_without_text(self) -> None:
+        captured: dict[str, object] = {}
+        fake_interaction = SimpleNamespace(
+            id="int-img-1",
+            output_text="```html\n<!DOCTYPE html><html><body><header>Sketch</header></body></html>\n```",
+        )
+
+        class FakeClient:
+            def __init__(self) -> None:
+                def create(**kwargs):
+                    captured.update(kwargs)
+                    return fake_interaction
+
+                self.interactions = SimpleNamespace(create=create)
+
+        png_b64 = (
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )
+        with patch.object(server, "get_genai_client", return_value=FakeClient()):
+            req = urllib.request.Request(
+                self._url("/api/chat"),
+                data=json.dumps(
+                    {
+                        "message": "",
+                        "image": {"data": png_b64, "mimeType": "image/png"},
+                    }
+                ).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Gemini-Api-Key": "test-key",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.read().decode("utf-8"))
+                self.assertIn("<header>Sketch</header>", body["html"])
+
+        model_input = captured["input"]
+        self.assertIsInstance(model_input, list)
+        self.assertEqual(model_input[0]["type"], "text")
+        self.assertEqual(model_input[1], {"type": "image", "data": png_b64, "mime_type": "image/png"})
+
+    def test_chat_rejects_invalid_image_payload(self) -> None:
+        req = urllib.request.Request(
+            self._url("/api/chat"),
+            data=json.dumps(
+                {"message": "rebuild this", "image": {"data": "###", "mimeType": "image/png"}}
+            ).encode("utf-8"),
             headers={
                 "Content-Type": "application/json",
                 "X-Gemini-Api-Key": "test-key",
