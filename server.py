@@ -74,11 +74,18 @@ def build_system_prompt(kb: str) -> str:
         "If a request goes beyond kb, fall back to general web development knowledge "
         "and clearly state when doing so. If the user's code or prompt has errors, fix them, "
         "explain the issue briefly, and give the accurate output. "
-        "When generating or updating the webpage, output a complete self-contained HTML5 "
-        "document (with CSS inside <style> and JS inside <script>) in a single ```html "
-        "code block so it can be displayed and rendered immediately. Avoid native browser "
-        "dialogs (alert, confirm, prompt) and avoid localStorage/sessionStorage inside "
-        "generated pages—use in-page DOM feedback and in-memory state instead so previews "
+        "For a single-page request, output a complete self-contained HTML5 document "
+        "(with CSS inside <style> and JS inside <script>) in a single ```html code block "
+        "so it can be rendered immediately. "
+        "When the user asks for a multi-page website (or asks to add another page such as "
+        "About, Pricing, Contact, Features, Dashboard, Login, etc.), output EACH page as its "
+        "own complete, self-contained HTML5 document inside a named code fence using this exact format:\n"
+        "```html file=index.html\n<!DOCTYPE html>...\n```\n"
+        "```html file=about.html\n<!DOCTYPE html>...\n```\n"
+        "Use consistent design, header navigation, and footer across every page, linking pages "
+        "together with simple relative links like href=\"index.html\" and href=\"about.html\". "
+        "Avoid native browser dialogs (alert, confirm, prompt) and avoid localStorage/sessionStorage "
+        "inside generated pages—use in-page DOM feedback and in-memory state instead so previews "
         "work reliably in a sandboxed iframe. Only include brief explanatory text when "
         f"falling back beyond kb or fixing an error.\n\n{kb}"
     )
@@ -331,6 +338,68 @@ def extract_renderable_html(raw_text: str) -> str:
     return ""
 
 
+def normalize_page_filename(raw_name: str) -> str:
+    """Normalize a requested page filename into a safe flat '*.html' name."""
+    name = (raw_name or "").strip().strip('"').strip("'").replace("\\", "/")
+    name = name.split("?", 1)[0].split("#", 1)[0]
+    base = name.rsplit("/", 1)[-1].strip().lower()
+    if base.endswith(".htm"):
+        base = f"{base[:-4]}.html"
+    elif base.endswith(".html"):
+        base = base
+    else:
+        base = f"{base}.html" if base else ""
+
+    stem = base[:-5] if base.endswith(".html") else base
+    stem = re.sub(r"[^a-z0-9_-]+", "-", stem).strip("-_")
+    if not stem:
+        return "index.html"
+    return f"{stem[:48]}.html"
+
+
+def extract_pages(raw_text: str) -> dict[str, str]:
+    """Extract one or more named HTML pages from Gemini's response text."""
+    text = (raw_text or "").strip()
+    if not text:
+        return {}
+
+    fence_pattern = re.compile(
+        r"```([a-zA-Z0-9_-]*)(?:[ \t]+([^\r\n`]+))?[ \t]*\r?\n([\s\S]*?)```"
+    )
+    pages: dict[str, str] = {}
+    has_named_pages = False
+
+    for lang, info, code in fence_pattern.findall(text):
+        tag = lang.strip().lower()
+        if tag not in ("html", "htm"):
+            continue
+        meta = (info or "").strip()
+        name_match = re.search(
+            r"(?:file|filename|page|path|name)\s*=\s*['\"]?([^\s'\">]+)['\"]?",
+            meta,
+            re.IGNORECASE,
+        )
+        if not name_match:
+            continue
+        filename = normalize_page_filename(name_match.group(1))
+        snippet = code.strip()
+        if not snippet:
+            continue
+        has_named_pages = True
+        if re.search(r"<!doctype\s+html|<html[\s>]", snippet, re.IGNORECASE):
+            pages[filename] = snippet
+        else:
+            pages[filename] = wrap_html_document(snippet, "", "")
+
+    if has_named_pages and pages:
+        return pages
+
+    single_html = extract_renderable_html(text)
+    if single_html:
+        return {"index.html": single_html}
+    return {}
+
+
 def wrap_html_document(body_html: str, css_text: str, js_text: str) -> str:
     """Wrap HTML/CSS/JS fragments into a standalone HTML5 document."""
     style_block = f"  <style>\n{css_text}\n  </style>\n" if css_text else ""
@@ -544,13 +613,15 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
 
             interaction = client.interactions.create(**request_kwargs)
             output_text = interaction.output_text or ""
-            html = extract_renderable_html(output_text)
+            pages = extract_pages(output_text)
+            html = pages.get("index.html") or next(iter(pages.values()), "")
 
             self.send_json(
                 HTTPStatus.OK,
                 {
                     "output": output_text,
                     "html": html,
+                    "pages": pages,
                     "interactionId": interaction.id,
                     "model": MODEL_ID,
                 },

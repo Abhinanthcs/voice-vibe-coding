@@ -340,9 +340,29 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   }, true);
 
   document.addEventListener("click", function (e) {
-    if (!inspectEnabled) return;
     var target = e.target;
     if (!target || isInspectorNode(target) || target === document.documentElement) return;
+    if (!inspectEnabled) {
+      var link = target.closest ? target.closest("a[href]") : null;
+      if (link) {
+        var href = String(link.getAttribute("href") || "").trim();
+        if (
+          href &&
+          !href.startsWith("#") &&
+          !/^(?:https?:|mailto:|tel:|javascript:|data:|blob:|\/\/)/i.test(href)
+        ) {
+          var cleanHref = href.split("#")[0].split("?")[0].replace(/^\.\//, "").replace(/^\/+/, "");
+          if (!cleanHref || /\.html?$/i.test(cleanHref)) {
+            e.preventDefault();
+            window.parent.postMessage({
+              type: "vc:navigate-page",
+              href: cleanHref || "index.html"
+            }, "*");
+          }
+        }
+      }
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     selectedEl = target;

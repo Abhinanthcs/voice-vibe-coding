@@ -1,10 +1,10 @@
 import { createSpeechController } from "./buttons/speech.js?v=7";
-import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js?v=9";
+import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js?v=10";
 import {
   applyPatchToHtmlString,
   formatElementLabel,
   injectInspectorIntoHtml
-} from "./preview/elementEditor.js?v=8";
+} from "./preview/elementEditor.js?v=9";
 
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");
@@ -58,6 +58,7 @@ const fullscreenEnterIcon = document.getElementById("fullscreenEnterIcon");
 const fullscreenExitIcon = document.getElementById("fullscreenExitIcon");
 const fullscreenTooltip = document.getElementById("fullscreenTooltip");
 const exitFullscreenBtn = document.getElementById("exitFullscreenBtn");
+const pageSwitcherBar = document.getElementById("pageSwitcherBar");
 const attachImageBtn = document.getElementById("attachImageBtn");
 const imageFileInput = document.getElementById("imageFileInput");
 const attachedImageBar = document.getElementById("attachedImageBar");
@@ -514,24 +515,117 @@ window.addEventListener("message", (event) => {
   } else if (data.type === "vc:inspect-exit") {
     clearElementSelection({ exitInspect: true });
     setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
+  } else if (data.type === "vc:navigate-page") {
+    const requested = String(data.href || "index.html").trim().toLowerCase();
+    const matchedKey = findPageKey(currentState.pages, requested);
+    if (matchedKey) {
+      switchActivePage(matchedKey);
+    } else {
+      setStatus(`Page "${requested}" not generated yet — ask me to add it`);
+      logMessage(`Navigation link clicked for missing page: ${requested}`);
+    }
   }
 });
 
 /* =========================================================
    3. EXISTING APP LOGIC (ALL IDS & HOOKS PRESERVED)
    ========================================================= */
+function normalizePagesMap(rawPages, fallbackHtml = "") {
+  const map = {};
+  if (rawPages && typeof rawPages === "object") {
+    Object.entries(rawPages).forEach(([key, value]) => {
+      if (typeof key === "string" && key.trim() && typeof value === "string" && value.trim()) {
+        map[key.trim().toLowerCase()] = value;
+      }
+    });
+  }
+  if (Object.keys(map).length === 0 && typeof fallbackHtml === "string" && fallbackHtml.trim()) {
+    map["index.html"] = fallbackHtml;
+  }
+  return map;
+}
+
+function findPageKey(pages, target) {
+  if (!pages || typeof pages !== "object") return null;
+  const clean = String(target || "").trim().toLowerCase().replace(/^\.\//, "").replace(/^\/+/, "");
+  if (!clean) return pages["index.html"] ? "index.html" : Object.keys(pages)[0] || null;
+  if (pages[clean]) return clean;
+  if (!clean.endsWith(".html") && pages[`${clean}.html`]) return `${clean}.html`;
+  return null;
+}
+
+function formatPageLabel(filename) {
+  const stem = String(filename || "index.html").replace(/\.html?$/i, "");
+  if (!stem || stem === "index") return "Home";
+  return stem
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ");
+}
+
+function switchActivePage(pageName) {
+  const pages = normalizePagesMap(currentState.pages, currentState.html);
+  const key = findPageKey(pages, pageName);
+  if (!key) return false;
+  currentState = {
+    ...currentState,
+    pages,
+    activePage: key,
+    html: pages[key]
+  };
+  activeFilePath = key;
+  clearElementSelection({ exitInspect: false });
+  renderOutput();
+  setStatus(isListening ? `Listening… (${formatPageLabel(key)})` : `Viewing ${key}`);
+  return true;
+}
+
+function renderPageSwitcher() {
+  if (!pageSwitcherBar) return;
+  const pages = normalizePagesMap(currentState.pages, currentState.html);
+  const pageKeys = Object.keys(pages);
+  if (pageKeys.length <= 1) {
+    pageSwitcherBar.hidden = true;
+    pageSwitcherBar.innerHTML = "";
+    return;
+  }
+
+  pageSwitcherBar.hidden = false;
+  pageSwitcherBar.innerHTML = "";
+  pageKeys.forEach((key) => {
+    const isActive = key === currentState.activePage;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = formatPageLabel(key);
+    btn.title = key;
+    btn.setAttribute("aria-current", isActive ? "page" : "false");
+    btn.className = isActive
+      ? "shrink-0 whitespace-nowrap rounded-full bg-[#D9FF00] px-3 py-1 font-mono text-[11px] font-bold text-[#07070B] transition-all"
+      : "shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-mono text-[11px] font-medium text-[#F6F3EA]/75 transition-all hover:bg-[#F6F3EA]/10 hover:text-[#F6F3EA]";
+    btn.addEventListener("click", () => switchActivePage(key));
+    pageSwitcherBar.appendChild(btn);
+  });
+}
+
 function loadSavedSession() {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE);
-    if (!raw) return { html: "", output: "", interactionId: null };
+    if (!raw) return { html: "", pages: {}, activePage: "index.html", output: "", interactionId: null };
     const parsed = JSON.parse(raw);
+    const fallbackHtml = typeof parsed.html === "string" ? parsed.html : "";
+    const pages = normalizePagesMap(parsed.pages, fallbackHtml);
+    const pageKeys = Object.keys(pages);
+    const activePage = findPageKey(pages, parsed.activePage) || pageKeys[0] || "index.html";
     return {
-      html: typeof parsed.html === "string" ? parsed.html : "",
+      html: pages[activePage] || fallbackHtml,
+      pages,
+      activePage,
       output: typeof parsed.output === "string" ? parsed.output : "",
       interactionId: typeof parsed.interactionId === "string" ? parsed.interactionId : null
     };
   } catch {
-    return { html: "", output: "", interactionId: null };
+    return { html: "", pages: {}, activePage: "index.html", output: "", interactionId: null };
   }
 }
 
@@ -544,7 +638,10 @@ function persistSession() {
 }
 
 function pushHistory(snapshot) {
-  history.push({ ...snapshot });
+  history.push({
+    ...snapshot,
+    pages: { ...(snapshot.pages || {}) }
+  });
   if (history.length > MAX_HISTORY_ITEMS) {
     history.shift();
   }
@@ -646,12 +743,20 @@ function renderFileTree() {
 }
 
 function renderOutput({ preserveIframe = false } = {}) {
-  const hasHtml = Boolean(currentState.html && currentState.html.trim());
-  currentProjectFiles = buildProjectFiles(hasHtml ? currentState.html : "");
+  const pages = normalizePagesMap(currentState.pages, currentState.html);
+  const pageKeys = Object.keys(pages);
+  const activeKey = findPageKey(pages, currentState.activePage) || pageKeys[0] || "index.html";
+  const activeHtml = pages[activeKey] || "";
+  currentState.pages = pages;
+  currentState.activePage = activeKey;
+  currentState.html = activeHtml;
+
+  const hasHtml = Boolean(activeHtml && activeHtml.trim());
+  currentProjectFiles = buildProjectFiles(pageKeys.length > 1 ? pages : hasHtml ? activeHtml : "");
 
   if (hasHtml) {
     if (!preserveIframe) {
-      previewFrame.srcdoc = injectInspectorIntoHtml(currentState.html);
+      previewFrame.srcdoc = injectInspectorIntoHtml(activeHtml);
     }
     previewFrame.hidden = false;
     emptyState.hidden = true;
@@ -667,8 +772,10 @@ function renderOutput({ preserveIframe = false } = {}) {
     }
   }
 
+  renderPageSwitcher();
+
   if (!currentProjectFiles[activeFilePath]) {
-    activeFilePath = hasHtml ? "index.html" : "index.html";
+    activeFilePath = hasHtml ? activeKey : "index.html";
   }
   renderFileTree();
   if (activeFileLabel) activeFileLabel.textContent = activeFilePath;
@@ -687,7 +794,7 @@ function renderOutput({ preserveIframe = false } = {}) {
 
 function performUndo() {
   if (history.length === 0) return false;
-  redoStack.push({ ...currentState });
+  redoStack.push({ ...currentState, pages: { ...(currentState.pages || {}) } });
   currentState = history.pop();
   renderOutput();
   logMessage("Reverted to previous version.");
@@ -721,7 +828,7 @@ function performClear() {
     pushHistory(currentState);
     redoStack.length = 0;
   }
-  currentState = { html: "", output: "", interactionId: null };
+  currentState = { html: "", pages: {}, activePage: "index.html", output: "", interactionId: null };
   manualInput.value = "";
   renderOutput();
   logMessage("Cleared output & started a fresh session.");
@@ -729,13 +836,16 @@ function performClear() {
 }
 
 async function performExport() {
-  if (!currentState.html || !currentState.html.trim()) {
+  const pages = normalizePagesMap(currentState.pages, currentState.html);
+  const pageKeys = Object.keys(pages);
+  if (pageKeys.length === 0) {
     setStatus("Generate a website first before exporting");
     return false;
   }
   try {
     setStatus("Packaging site .zip…", "default", { persist: true });
-    const { fileCount, zipName } = await exportProjectZip(currentState.html || "");
+    const exportInput = pageKeys.length > 1 ? pages : pages[pageKeys[0]];
+    const { fileCount, zipName } = await exportProjectZip(exportInput);
     logMessage(`Exported ${zipName} (${fileCount} files)`);
     setStatus(`Exported ${zipName} (${fileCount} files)`);
     return true;
@@ -878,11 +988,36 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image 
     pushHistory(currentState);
     redoStack.length = 0;
 
-    const nextHtml = typeof data.html === "string" && data.html.trim() ? data.html : "";
+    const returnedPages = normalizePagesMap(
+      data.pages,
+      typeof data.html === "string" ? data.html : ""
+    );
+    const returnedKeys = Object.keys(returnedPages);
+    const existingPages = normalizePagesMap(currentState.pages, currentState.html);
+    let nextPages = existingPages;
+    let nextActivePage = currentState.activePage || "index.html";
+
+    if (returnedKeys.length > 1) {
+      nextPages = returnedPages;
+      nextActivePage = findPageKey(nextPages, nextActivePage) || Object.keys(nextPages)[0] || "index.html";
+    } else if (returnedKeys.length === 1) {
+      const onlyKey = returnedKeys[0];
+      if (onlyKey !== "index.html" && Object.keys(existingPages).length > 0) {
+        nextPages = { ...existingPages, [onlyKey]: returnedPages[onlyKey] };
+        nextActivePage = onlyKey;
+      } else {
+        nextPages = returnedPages;
+        nextActivePage = onlyKey;
+      }
+    }
+
+    const nextHtml = returnedKeys.length > 0 ? nextPages[nextActivePage] || "" : "";
     const preservedHtml = nextHtml || currentState.html;
 
     currentState = {
       html: preservedHtml,
+      pages: nextPages,
+      activePage: nextActivePage,
       output: data.output || "",
       interactionId: data.interactionId || currentState.interactionId
     };
@@ -896,7 +1031,12 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image 
     }
 
     if (nextHtml) {
-      logMessage("Updated webpage preview & HTML code.");
+      const pageCount = Object.keys(nextPages).length;
+      logMessage(
+        pageCount > 1
+          ? `Updated webpage preview (${pageCount} pages: ${Object.keys(nextPages).join(", ")}).`
+          : "Updated webpage preview & HTML code."
+      );
       const notes = extractExplanationNotes(data.output || "", nextHtml);
       if (notes) {
         logMessage(`Note: ${notes}`);
@@ -975,9 +1115,15 @@ async function sendTargetedEditToGemini(rawInstruction, { clearInputOnSuccess = 
     pushHistory(currentState);
     redoStack.length = 0;
 
+    const updatedPages = normalizePagesMap(currentState.pages, currentState.html);
+    const activeKey = findPageKey(updatedPages, currentState.activePage) || "index.html";
+    updatedPages[activeKey] = nextHtml;
+
     currentState = {
       ...currentState,
-      html: nextHtml
+      html: nextHtml,
+      pages: updatedPages,
+      activePage: activeKey
     };
 
     postToPreview({

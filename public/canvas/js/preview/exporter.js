@@ -145,11 +145,37 @@ function splitGeneratedDocument(rawHtml) {
 
 /**
  * Build the exported project file map containing the user's actual generated website.
- * @param {string} [generatedHtml=""]
+ * Accepts either a single HTML string or a multi-page map ({ "index.html": "...", "about.html": "..." }).
+ * @param {string | Record<string, string>} [generatedInput=""]
  * @returns {Record<string, string>}
  */
-export function buildProjectFiles(generatedHtml = "") {
-  const raw = String(generatedHtml || "").trim();
+export function buildProjectFiles(generatedInput = "") {
+  if (generatedInput && typeof generatedInput === "object") {
+    const pageEntries = Object.entries(generatedInput).filter(
+      ([name, content]) => typeof name === "string" && name.trim() && typeof content === "string" && content.trim()
+    );
+    if (pageEntries.length === 0) {
+      return {};
+    }
+    if (pageEntries.length === 1 && pageEntries[0][0].toLowerCase() === "index.html") {
+      return buildProjectFiles(pageEntries[0][1]);
+    }
+
+    const files = {};
+    for (const [pageName, pageHtml] of pageEntries) {
+      files[pageName] = `${ensureViewportMeta(stripInspectorArtifacts(pageHtml).trim())}\n`;
+    }
+
+    const primaryHtml = generatedInput["index.html"] || pageEntries[0][1];
+    const siteTitle = deriveSiteSlug(primaryHtml);
+    const fileList = Object.keys(files)
+      .map((f) => `- \`${f}\``)
+      .join("\n");
+    files["README.md"] = `# ${siteTitle}\n\nGenerated with Vocal Canvas.\n\n## Pages & Files\n${fileList}\n\n## Run Locally\nOpen \`index.html\` in your browser or serve this folder with any static web server.\n`;
+    return files;
+  }
+
+  const raw = String(generatedInput || "").trim();
   if (!raw) {
     return {};
   }
@@ -211,13 +237,14 @@ export function deriveSiteSlug(htmlContent = "") {
 
 /**
  * Package the generated website files into <website-name>.zip using JSZip.
- * @param {string} [generatedHtml=""]
+ * @param {string | Record<string, string>} [generatedInput=""]
  * @param {string} [zipName]
  * @returns {Promise<{ fileCount: number, zipName: string }>}
  */
-export async function exportProjectZip(generatedHtml = "", zipName) {
-  const raw = String(generatedHtml || "").trim();
-  if (!raw) {
+export async function exportProjectZip(generatedInput = "", zipName) {
+  const files = buildProjectFiles(generatedInput);
+  const paths = Object.keys(files);
+  if (paths.length === 0) {
     throw new Error("Generate a website first before exporting.");
   }
 
@@ -226,10 +253,12 @@ export async function exportProjectZip(generatedHtml = "", zipName) {
     throw new Error("JSZip library not loaded. Check internet connection for jsDelivr CDN.");
   }
 
-  const resolvedZipName = zipName || `${deriveSiteSlug(raw)}.zip`;
+  const primaryHtml =
+    generatedInput && typeof generatedInput === "object"
+      ? generatedInput["index.html"] || Object.values(generatedInput)[0] || ""
+      : String(generatedInput || "");
+  const resolvedZipName = zipName || `${deriveSiteSlug(primaryHtml)}.zip`;
   const zip = new JSZipLib();
-  const files = buildProjectFiles(raw);
-  const paths = Object.keys(files);
 
   for (const filePath of paths) {
     zip.file(filePath, files[filePath]);

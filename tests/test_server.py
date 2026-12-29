@@ -72,6 +72,28 @@ class ExtractEditPatchTests(unittest.TestCase):
             server.extract_edit_patch('{"summary": "Nothing changed"}')
 
 
+class ExtractPagesTests(unittest.TestCase):
+    def test_extracts_multiple_named_pages(self) -> None:
+        raw = (
+            "```html file=index.html\n<!DOCTYPE html><html><body><h1>Home</h1><a href=\"about.html\">About</a></body></html>\n```\n"
+            "```html file=about.html\n<!DOCTYPE html><html><body><h1>About</h1></body></html>\n```"
+        )
+        pages = server.extract_pages(raw)
+        self.assertEqual(list(pages.keys()), ["index.html", "about.html"])
+        self.assertIn("<h1>Home</h1>", pages["index.html"])
+        self.assertIn("<h1>About</h1>", pages["about.html"])
+
+    def test_falls_back_to_single_index_page(self) -> None:
+        raw = "```html\n<!DOCTYPE html><html><body><h1>Solo</h1></body></html>\n```"
+        pages = server.extract_pages(raw)
+        self.assertEqual(list(pages.keys()), ["index.html"])
+        self.assertIn("<h1>Solo</h1>", pages["index.html"])
+
+    def test_normalizes_unsafe_page_filenames(self) -> None:
+        self.assertEqual(server.normalize_page_filename("../Pricing Page.HTML?x=1"), "pricing-page.html")
+        self.assertEqual(server.normalize_page_filename("about"), "about.html")
+
+
 class ParseImagePayloadTests(unittest.TestCase):
     SAMPLE_PNG_B64 = (
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -297,6 +319,35 @@ class ServerHttpTests(unittest.TestCase):
             urllib.request.urlopen(req, timeout=3)
         self.assertEqual(ctx.exception.code, 400)
         ctx.exception.close()
+
+    def test_chat_returns_multi_page_map(self) -> None:
+        fake_interaction = SimpleNamespace(
+            id="int-multi-1",
+            output_text=(
+                "```html file=index.html\n<!DOCTYPE html><html><body><h1>Home</h1></body></html>\n```\n"
+                "```html file=pricing.html\n<!DOCTYPE html><html><body><h1>Pricing</h1></body></html>\n```"
+            ),
+        )
+
+        class FakeClient:
+            def __init__(self) -> None:
+                self.interactions = SimpleNamespace(create=lambda **kwargs: fake_interaction)
+
+        with patch.object(server, "get_genai_client", return_value=FakeClient()):
+            req = urllib.request.Request(
+                self._url("/api/chat"),
+                data=json.dumps({"message": "Build home and pricing pages"}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Gemini-Api-Key": "test-key",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(sorted(body["pages"].keys()), ["index.html", "pricing.html"])
+                self.assertIn("<h1>Home</h1>", body["html"])
 
     def test_exports_vercel_handler(self) -> None:
         self.assertTrue(issubclass(server.handler, BaseHTTPRequestHandler))

@@ -581,6 +581,14 @@
           </span>
         </div>
 
+        <!-- Floating Page Switcher Bar (shown for multi-page generated sites) -->
+        <nav
+          id="pageSwitcherBar"
+          hidden
+          aria-label="Generated site pages"
+          class="absolute top-16 left-1/2 -translate-x-1/2 z-30 max-w-[calc(100%-1.5rem)] flex items-center gap-1 overflow-x-auto rounded-full bg-[#07070B]/85 backdrop-blur-xl border border-[#F6F3EA]/15 px-1.5 py-1 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
+        ></nav>
+
         <!-- FULL-SCREEN IFRAME PREVIEW -->
         <iframe
           id="previewFrame"
@@ -852,6 +860,6 @@
     <ul id="log" class="hidden" aria-label="Activity log"></ul>
   </section>
 
-  <script type="module" src="canvas/js/app.js?v=11"></script>
+  <script type="module" src="canvas/js/app.js?v=12"></script>
 </body>
 </html>
