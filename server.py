@@ -419,6 +419,7 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
         ".css": "text/css; charset=utf-8",
         ".html": "text/html; charset=utf-8",
         ".json": "application/json; charset=utf-8",
+        ".svg": "image/svg+xml",
     }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
