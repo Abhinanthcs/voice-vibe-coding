@@ -160,6 +160,10 @@ function formatAuthError(error) {
       return "Too many attempts. Please wait a moment and try again.";
     case "auth/network-request-failed":
       return "Network error. Check your internet connection.";
+    case "auth/operation-not-allowed":
+      return "Email/Password sign-in is disabled. Enable it in Firebase Console → Authentication → Sign-in method.";
+    case "auth/unauthorized-domain":
+      return `This domain (${window.location.hostname}) is not authorized in Firebase Console → Authentication → Settings → Authorized domains.`;
     default:
       return error?.message || "Authentication failed. Please try again.";
   }
