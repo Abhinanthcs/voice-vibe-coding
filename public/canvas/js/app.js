@@ -74,7 +74,6 @@ const fullscreenEnterIcon = document.getElementById("fullscreenEnterIcon");
 const fullscreenExitIcon = document.getElementById("fullscreenExitIcon");
 const fullscreenTooltip = document.getElementById("fullscreenTooltip");
 const exitFullscreenBtn = document.getElementById("exitFullscreenBtn");
-const pageSwitcherBar = document.getElementById("pageSwitcherBar");
 const remixStyleBtn = document.getElementById("remixStyleBtn");
 const remixPanel = document.getElementById("remixPanel");
 const remixVibeInput = document.getElementById("remixVibeInput");
@@ -787,33 +786,6 @@ function switchActivePage(pageName) {
   return true;
 }
 
-function renderPageSwitcher() {
-  if (!pageSwitcherBar) return;
-  const pages = normalizePagesMap(currentState.pages, currentState.html);
-  const pageKeys = Object.keys(pages);
-  if (pageKeys.length <= 1) {
-    pageSwitcherBar.hidden = true;
-    pageSwitcherBar.innerHTML = "";
-    return;
-  }
-
-  pageSwitcherBar.hidden = false;
-  pageSwitcherBar.innerHTML = "";
-  pageKeys.forEach((key) => {
-    const isActive = key === currentState.activePage;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.textContent = formatPageLabel(key);
-    btn.title = key;
-    btn.setAttribute("aria-current", isActive ? "page" : "false");
-    btn.className = isActive
-      ? "shrink-0 whitespace-nowrap rounded-full bg-[#D9FF00] px-3 py-1 font-mono text-[11px] font-bold text-[#07070B] transition-all"
-      : "shrink-0 whitespace-nowrap rounded-full px-3 py-1 font-mono text-[11px] font-medium text-[#F6F3EA]/75 transition-all hover:bg-[#F6F3EA]/10 hover:text-[#F6F3EA]";
-    btn.addEventListener("click", () => switchActivePage(key));
-    pageSwitcherBar.appendChild(btn);
-  });
-}
-
 function loadSavedSession() {
   try {
     const raw = localStorage.getItem(SESSION_STORAGE);
@@ -985,8 +957,6 @@ function renderOutput({ preserveIframe = false } = {}) {
       exitPreviewFullscreen();
     }
   }
-
-  renderPageSwitcher();
 
   if (!currentProjectFiles[activeFilePath]) {
     activeFilePath = hasHtml ? activeKey : "index.html";

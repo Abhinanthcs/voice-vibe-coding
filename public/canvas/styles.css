@@ -156,11 +156,6 @@ select option {
   background: #07070b;
 }
 
-#previewPane:fullscreen #pageSwitcherBar,
-#previewPane.fullscreen-fallback #pageSwitcherBar {
-  display: none !important;
-}
-
 /* Ambient #D9FF00 halo for empty state */
 .ambient-halo {
   position: absolute;
