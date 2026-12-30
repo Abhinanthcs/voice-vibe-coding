@@ -379,6 +379,11 @@ select option {
   animation: remixSpin 0.85s linear infinite;
 }
 
+html.auth-pending,
+html.auth-pending body {
+  overflow: hidden !important;
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .ambient-halo,

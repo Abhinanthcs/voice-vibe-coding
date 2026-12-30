@@ -4,33 +4,7 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-
-// // 1. Initialize Firebase — paste YOUR config manually below
-// const firebaseConfig = {
-//   apiKey: "YOUR_API_KEY",
-//   authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-//   projectId: "YOUR_PROJECT_ID",
-//   storageBucket: "YOUR_PROJECT_ID.appspot.com",
-//   messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
-//   appId: "YOUR_APP_ID"
-// };
-
-// // Import the functions you need from the SDKs you need
-// import { initializeApp } from "firebase/app";
-// // TODO: Add SDKs for Firebase products that you want to use
-// // https://firebase.google.com/docs/web/setup#available-libraries
-
-// // Your web app's Firebase configuration
-const firebaseConfig = {
-  apiKey: "AIzaSyCiaIlJhsV0DvpaRvKPDtvK2NyR4im8amY",
-  authDomain: "voice-vibe-coding.firebaseapp.com",
-  projectId: "voice-vibe-coding",
-  storageBucket: "voice-vibe-coding.firebasestorage.app",
-  messagingSenderId: "1094168336417",
-  appId: "1:1094168336417:web:0fa28698e09c7de1e4ab60"
-};
-
-
+import { firebaseConfig } from "./firebaseConfig.js?v=1";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);

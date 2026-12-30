@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth bg-[#07070B]">
+<html lang="en" class="scroll-smooth bg-[#07070B] auth-pending">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -37,6 +37,18 @@
   <link rel="stylesheet" href="canvas/styles.css?v=14" />
 </head>
 <body class="block w-full min-h-screen bg-[#07070B] text-[#F6F3EA] font-sans antialiased selection:bg-[#D9FF00] selection:text-[#07070B] overflow-x-clip overflow-y-auto">
+
+  <!-- Full-screen auth check overlay (prevents flash before redirect to /login.html) -->
+  <div
+    id="authGateOverlay"
+    aria-label="Checking authentication"
+    class="fixed inset-0 z-[200] flex flex-col items-center justify-center gap-4 bg-[#07070B]"
+  >
+    <div class="volt-spinner" aria-hidden="true"></div>
+    <span class="font-mono text-[11px] uppercase tracking-[0.22em] text-[#D9FF00]">
+      Verifying session...
+    </span>
+  </div>
 
   <!-- =========================================================
        1. RESPONSIVE GLASSMORPHIC HERO SECTION (NO IMAGES / CANVAS)
@@ -85,17 +97,18 @@
             </span>
           </div>
 
-          <div class="flex items-center gap-3">
-            <span class="hidden sm:inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-[#F6F3EA]/65">
-              <span class="h-1.5 w-1.5 rounded-full bg-[#D9FF00]"></span>
-              Vocal Canvas
-            </span>
-            <a
-              href="/login.html"
-              class="inline-flex items-center gap-1.5 rounded-full bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/15 px-3.5 py-1.5 font-mono text-[11px] font-medium text-[#F6F3EA] transition-colors hover:border-[#D9FF00]/60 hover:text-[#D9FF00]"
+          <div class="flex items-center gap-2.5 sm:gap-3">
+            <span
+              data-auth-user-email
+              class="hidden md:inline-flex items-center rounded-full border border-[#F6F3EA]/10 bg-[#07070B]/60 px-3 py-1 font-mono text-[11px] text-[#F6F3EA]/70 max-w-[200px] truncate"
+            ></span>
+            <button
+              type="button"
+              data-auth-logout
+              class="inline-flex items-center gap-1.5 rounded-full bg-[#07070B]/60 backdrop-blur-xl border border-[#F6F3EA]/15 px-3.5 py-1.5 font-mono text-[11px] font-medium text-[#F6F3EA] transition-colors hover:border-[#FF3B30]/60 hover:text-[#FF3B30]"
             >
-              Sign In
-            </a>
+              Log Out
+            </button>
           </div>
         </div>
 
@@ -580,6 +593,26 @@
             </svg>
           </button>
           <span class="tooltip">Code (&lt;/&gt;)</span>
+        </div>
+
+        <div class="hidden sm:block h-4 w-[1px] bg-[#F6F3EA]/10 mx-1" aria-hidden="true"></div>
+
+        <!-- Logout Button -->
+        <div class="relative group">
+          <button
+            id="logoutBtn"
+            type="button"
+            data-auth-logout
+            aria-label="Log out"
+            class="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-[#F6F3EA]/15 bg-[#07070B]/60 text-[#F6F3EA]/80 transition-all hover:border-[#FF3B30]/60 hover:bg-[#FF3B30]/15 hover:text-[#FF3B30] focus:outline-none focus-visible:ring-1 focus-visible:ring-[#FF3B30]"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" x2="9" y1="12" y2="12" />
+            </svg>
+          </button>
+          <span class="tooltip">Log out</span>
         </div>
       </div>
     </header>
@@ -1088,6 +1121,7 @@
     <ul id="log" class="hidden" aria-label="Activity log"></ul>
   </section>
 
+  <script type="module" src="canvas/js/authGuard.js?v=1"></script>
   <script type="module" src="canvas/js/app.js?v=16"></script>
 </body>
 </html>
