@@ -2,9 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth,
   createUserWithEmailAndPassword,
-  signInWithEmailAndPassword,
-  sendEmailVerification,
-  signOut
+  signInWithEmailAndPassword
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 // // 1. Initialize Firebase — paste YOUR config manually below
@@ -61,7 +59,6 @@ const resendBtn = document.getElementById("resendBtn");
 
 const params = new URLSearchParams(window.location.search);
 let mode = params.get("mode") === "signup" ? "signup" : "login";
-let lastUnverifiedCreds = null;
 
 function isConfigPlaceholder() {
   return (
@@ -119,8 +116,8 @@ function setMode(nextMode) {
   }
   if (authSubtitle) {
     authSubtitle.textContent = isSignup
-      ? "Sign up with email and verify your address to enter Vocal Canvas."
-      : "Log in with your verified email to continue building.";
+      ? "Sign up with your email to start building in Vocal Canvas."
+      : "Log in with your email to continue building.";
   }
   if (confirmPasswordWrap) {
     confirmPasswordWrap.hidden = !isSignup;
@@ -169,47 +166,22 @@ function formatAuthError(error) {
   }
 }
 
-// 2. Sign Up & Send Verification Email
+// 2. Sign Up & Redirect Directly
 async function signUpUser(email, password) {
-  const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-  const user = userCredential.user;
-
-  // Sends the free verification email via Google's servers
-  await sendEmailVerification(user);
-  // Sign them out until they verify
-  await signOut(auth);
-
-  showStatus(
-    "Account created! Please check your email (and spam folder) to verify your account before logging in.",
-    "success"
-  );
-  authForm?.reset();
-  setMode("login");
-  // Keep success banner visible after switching tab
-  showStatus(
-    "Account created! Verify your email via the link we sent (check spam too), then log in.",
-    "success"
-  );
+  await createUserWithEmailAndPassword(auth, email, password);
+  showStatus("Account created! Redirecting to Vocal Canvas…", "success");
+  setTimeout(() => {
+    window.location.href = "/index.html#vocal-workspace";
+  }, 600);
 }
 
-// 3. Log In (Only allow if email is verified)
+// 3. Log In Directly (No email verification required)
 async function loginUser(email, password) {
-  const userCredential = await signInWithEmailAndPassword(auth, email, password);
-  const user = userCredential.user;
-
-  if (!user.emailVerified) {
-    lastUnverifiedCreds = { email, password };
-    await signOut(auth);
-    showStatus("Please verify your email address before logging in.", "error");
-    if (resendWrap) resendWrap.hidden = false;
-    return;
-  }
-
-  lastUnverifiedCreds = null;
+  await signInWithEmailAndPassword(auth, email, password);
   showStatus("Welcome back! Login successful. Redirecting…", "success");
   setTimeout(() => {
     window.location.href = "/index.html#vocal-workspace";
-  }, 700);
+  }, 600);
 }
 
 tabLogin?.addEventListener("click", () => setMode("login"));
@@ -222,26 +194,6 @@ togglePasswordBtn?.addEventListener("click", () => {
   passwordInput.type = isHidden ? "text" : "password";
   togglePasswordBtn.setAttribute("aria-label", isHidden ? "Hide password" : "Show password");
   togglePasswordBtn.textContent = isHidden ? "Hide" : "Show";
-});
-
-resendBtn?.addEventListener("click", async () => {
-  if (!lastUnverifiedCreds) return;
-  try {
-    resendBtn.disabled = true;
-    const cred = await signInWithEmailAndPassword(
-      auth,
-      lastUnverifiedCreds.email,
-      lastUnverifiedCreds.password
-    );
-    await sendEmailVerification(cred.user);
-    await signOut(auth);
-    showStatus("Verification email resent! Check your inbox and spam folder.", "success");
-    if (resendWrap) resendWrap.hidden = true;
-  } catch (error) {
-    showStatus(formatAuthError(error), "error");
-  } finally {
-    resendBtn.disabled = false;
-  }
 });
 
 authForm?.addEventListener("submit", async (event) => {
