@@ -37,7 +37,7 @@ DEFAULT_IMAGE_PROMPT = (
     "sections, typography, spacing, and visual style closely, while turning rough sketch "
     "elements into polished production-ready UI components."
 )
-ALLOWED_STATIC_ROOT_FILES = {"/", "/index.html"}
+ALLOWED_STATIC_ROOT_FILES = {"/", "/index.html", "/login.html"}
 ALLOWED_STATIC_PREFIX = "/canvas/"
 
 _CLIENT_CACHE: OrderedDict[str, genai.Client] = OrderedDict()

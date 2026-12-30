@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en" class="bg-[#07070B]">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — Vocal Canvas</title>
+  <link rel="icon" type="image/svg+xml" href="canvas/favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            void: "#07070B",
+            volt: "#D9FF00",
+            vermilion: "#FF3B30",
+            ivory: "#F6F3EA"
+          },
+          fontFamily: {
+            sans: ['"Inter"', '"Segoe UI"', "system-ui", "-apple-system", "sans-serif"],
+            display: ['"Space Grotesk"', '"Inter"', "system-ui", "sans-serif"],
+            mono: ['"JetBrains Mono"', '"Cascadia Code"', "Consolas", "monospace"]
+          }
+        }
+      }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="canvas/styles.css?v=14" />
+  <style>
+    .auth-tab {
+      flex: 1;
+      border-radius: 0.7rem;
+      padding: 0.55rem 0.75rem;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: rgba(246, 243, 234, 0.62);
+      transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
+    }
+    .auth-tab:hover {
+      color: #F6F3EA;
+    }
+    .auth-tab.active {
+      background: #D9FF00;
+      color: #07070B;
+      box-shadow: 0 0 20px rgba(217, 255, 0, 0.22);
+    }
+    .status-info {
+      border-color: rgba(246, 243, 234, 0.2);
+      background: rgba(246, 243, 234, 0.06);
+      color: #F6F3EA;
+    }
+    .status-success {
+      border-color: rgba(217, 255, 0, 0.45);
+      background: rgba(217, 255, 0, 0.1);
+      color: #D9FF00;
+    }
+    .status-error {
+      border-color: rgba(255, 59, 48, 0.5);
+      background: rgba(255, 59, 48, 0.1);
+      color: #FF8A80;
+    }
+    .auth-spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(7, 7, 11, 0.25);
+      border-top-color: #07070B;
+      border-radius: 9999px;
+      animation: authSpin 0.7s linear infinite;
+    }
+    @keyframes authSpin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body class="relative min-h-screen w-full bg-[#07070B] text-[#F6F3EA] font-sans antialiased selection:bg-[#D9FF00] selection:text-[#07070B] overflow-x-clip flex flex-col">
+
+  <!-- Background architectural grid & soft radial glow matching Hero -->
+  <div class="hero-arch-grid pointer-events-none fixed inset-0" aria-hidden="true"></div>
+  <div
+    class="pointer-events-none fixed inset-0 bg-[radial-gradient(ellipse_60%_45%_at_50%_14%,rgba(217,255,0,0.10)_0%,rgba(255,59,48,0.05)_48%,transparent_78%)]"
+    aria-hidden="true"
+  ></div>
+
+  <!-- Minimal Header -->
+  <header class="relative z-10 w-full max-w-6xl mx-auto px-4 sm:px-8 py-5 flex items-center justify-between">
+    <a href="/index.html" class="inline-flex items-center gap-2.5 group focus:outline-none">
+      <div class="flex h-8 w-8 items-center justify-center rounded-lg bg-[#D9FF00]/10 border border-[#D9FF00]/30 text-[#D9FF00] transition-colors group-hover:bg-[#D9FF00] group-hover:text-[#07070B]">
+        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+        </svg>
+      </div>
+      <span class="font-display text-sm sm:text-base font-bold tracking-tight text-[#F6F3EA]">
+        Vocal Canvas
+      </span>
+    </a>
+
+    <a
+      href="/index.html"
+      class="inline-flex items-center gap-1.5 rounded-full border border-[#F6F3EA]/15 bg-[#07070B]/60 backdrop-blur-xl px-3.5 py-1.5 font-mono text-[11px] font-medium text-[#F6F3EA]/80 transition-colors hover:border-[#D9FF00]/60 hover:text-[#D9FF00]"
+    >
+      <span>&larr;</span>
+      <span>Back to Canvas</span>
+    </a>
+  </header>
+
+  <!-- Centered Glassmorphic Auth Card -->
+  <main class="relative z-10 flex-1 w-full flex items-center justify-center px-4 py-8 sm:py-12">
+    <section
+      aria-label="Email authentication"
+      class="w-full max-w-[430px] rounded-3xl bg-[#07070B]/75 backdrop-blur-2xl border border-[#F6F3EA]/12 p-6 sm:p-8 shadow-[0_24px_80px_rgba(0,0,0,0.65)]"
+    >
+      <!-- Eyebrow -->
+      <div class="inline-flex items-center gap-2 rounded-full bg-[#07070B]/70 border border-[#F6F3EA]/10 px-3 py-1 mb-5">
+        <span class="h-1.5 w-1.5 rounded-full bg-[#D9FF00]"></span>
+        <span class="font-mono text-[10px] font-medium uppercase tracking-[0.22em] text-[#F6F3EA]/80">
+          Firebase Email Auth
+        </span>
+      </div>
+
+      <!-- Heading -->
+      <h1 id="authTitle" class="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#F6F3EA]">
+        Welcome back
+      </h1>
+      <p id="authSubtitle" class="mt-1.5 text-sm text-[#F6F3EA]/60 leading-relaxed">
+        Log in with your verified email to continue building.
+      </p>
+
+      <!-- Placeholder config notice (auto-hides once user pastes real firebaseConfig) -->
+      <div
+        id="configWarning"
+        hidden
+        class="mt-4 rounded-xl border border-[#D9FF00]/30 bg-[#D9FF00]/[0.06] px-3.5 py-2.5 text-xs text-[#F6F3EA]/85 leading-relaxed"
+      >
+        <span class="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#D9FF00]">Setup needed:</span>
+        Paste your <code class="font-mono text-[#D9FF00]">firebaseConfig</code> inside
+        <code class="font-mono text-[#F6F3EA]">public/canvas/js/auth.js</code>.
+      </div>
+
+      <!-- Log In / Sign Up Switcher -->
+      <div
+        role="tablist"
+        aria-label="Authentication mode"
+        class="mt-6 flex items-center gap-1 rounded-xl bg-[#F6F3EA]/[0.04] border border-[#F6F3EA]/10 p-1"
+      >
+        <button id="tabLogin" type="button" role="tab" aria-selected="true" class="auth-tab active">
+          Log In
+        </button>
+        <button id="tabSignup" type="button" role="tab" aria-selected="false" class="auth-tab">
+          Sign Up
+        </button>
+      </div>
+
+      <!-- Status / Error / Verification Banner -->
+      <div
+        id="statusBanner"
+        hidden
+        role="alert"
+        aria-live="polite"
+        class="mt-4 rounded-xl border px-3.5 py-2.5 text-xs leading-relaxed status-info"
+      >
+        <p id="statusText"></p>
+      </div>
+
+      <div id="resendWrap" hidden class="mt-2">
+        <button
+          id="resendBtn"
+          type="button"
+          class="font-mono text-[11px] font-medium text-[#D9FF00] underline underline-offset-4 hover:brightness-110 disabled:opacity-50"
+        >
+          Resend verification email
+        </button>
+      </div>
+
+      <!-- Form -->
+      <form id="authForm" class="mt-5 flex flex-col gap-4" novalidate>
+        <div class="flex flex-col gap-1.5">
+          <label for="emailInput" class="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-[#F6F3EA]/70">
+            Email Address
+          </label>
+          <input
+            id="emailInput"
+            type="email"
+            required
+            autocomplete="email"
+            placeholder="you@example.com"
+            class="w-full rounded-xl border border-[#F6F3EA]/15 bg-[#07070B]/80 px-3.5 py-2.5 text-sm text-[#F6F3EA] placeholder-[#F6F3EA]/35 outline-none transition-colors focus:border-[#D9FF00] focus:ring-1 focus:ring-[#D9FF00]"
+          />
+        </div>
+
+        <div class="flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <label for="passwordInput" class="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-[#F6F3EA]/70">
+              Password
+            </label>
+            <button
+              id="togglePasswordBtn"
+              type="button"
+              aria-label="Show password"
+              class="font-mono text-[10px] uppercase tracking-wider text-[#F6F3EA]/55 transition-colors hover:text-[#D9FF00]"
+            >
+              Show
+            </button>
+          </div>
+          <input
+            id="passwordInput"
+            type="password"
+            required
+            minlength="6"
+            autocomplete="current-password"
+            placeholder="••••••••"
+            class="w-full rounded-xl border border-[#F6F3EA]/15 bg-[#07070B]/80 px-3.5 py-2.5 text-sm text-[#F6F3EA] placeholder-[#F6F3EA]/35 outline-none transition-colors focus:border-[#D9FF00] focus:ring-1 focus:ring-[#D9FF00]"
+          />
+        </div>
+
+        <div id="confirmPasswordWrap" hidden class="flex flex-col gap-1.5">
+          <label for="confirmPasswordInput" class="font-mono text-[10px] font-medium uppercase tracking-[0.18em] text-[#F6F3EA]/70">
+            Confirm Password
+          </label>
+          <input
+            id="confirmPasswordInput"
+            type="password"
+            minlength="6"
+            autocomplete="new-password"
+            placeholder="Re-enter password"
+            class="w-full rounded-xl border border-[#F6F3EA]/15 bg-[#07070B]/80 px-3.5 py-2.5 text-sm text-[#F6F3EA] placeholder-[#F6F3EA]/35 outline-none transition-colors focus:border-[#D9FF00] focus:ring-1 focus:ring-[#D9FF00]"
+          />
+        </div>
+
+        <button
+          id="submitBtn"
+          type="submit"
+          class="mt-1 min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-full bg-[#D9FF00] px-6 py-3 text-sm font-bold tracking-wide text-[#07070B] shadow-[0_0_26px_rgba(217,255,0,0.25)] transition-all hover:brightness-105 hover:shadow-[0_0_36px_rgba(217,255,0,0.4)] active:scale-[0.99] disabled:opacity-60 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#D9FF00] focus-visible:ring-offset-2 focus-visible:ring-offset-[#07070B]"
+        >
+          <span id="submitSpinner" hidden class="auth-spinner" aria-hidden="true"></span>
+          <span id="submitLabel">Log In</span>
+        </button>
+      </form>
+
+      <!-- Mode Switch Footer -->
+      <p class="mt-6 text-center text-xs text-[#F6F3EA]/60">
+        <span id="switchHint">Don't have an account?</span>
+        <button
+          id="switchModeBtn"
+          type="button"
+          class="ml-1 font-semibold text-[#D9FF00] hover:underline underline-offset-4"
+        >
+          Sign Up
+        </button>
+      </p>
+    </section>
+  </main>
+
+  <script type="module" src="canvas/js/auth.js?v=1"></script>
+</body>
+</html>
