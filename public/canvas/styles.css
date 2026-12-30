@@ -309,6 +309,80 @@ select option {
   background: rgba(217, 255, 0, 0.45);
 }
 
+/* =========================================================
+   REAL-TIME A/B THEME & STYLE REMIX WHEEL
+   ========================================================= */
+.remix-vibe-chip {
+  border-radius: 9999px;
+  border: 1px solid rgba(246, 243, 234, 0.14);
+  background: rgba(246, 243, 234, 0.04);
+  padding: 0.22rem 0.6rem;
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  color: rgba(246, 243, 234, 0.78);
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+}
+
+.remix-vibe-chip:hover {
+  border-color: rgba(217, 255, 0, 0.55);
+  color: #D9FF00;
+  background: rgba(217, 255, 0, 0.08);
+}
+
+.remix-preset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(246, 243, 234, 0.12);
+  background: rgba(246, 243, 234, 0.03);
+  padding: 0.55rem;
+  text-align: left;
+  transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
+}
+
+.remix-preset-card:hover {
+  border-color: rgba(217, 255, 0, 0.45);
+  background: rgba(217, 255, 0, 0.05);
+}
+
+.remix-preset-card.active {
+  border-color: #D9FF00;
+  background: rgba(217, 255, 0, 0.1);
+  box-shadow: 0 0 0 1px rgba(217, 255, 0, 0.25), 0 0 18px rgba(217, 255, 0, 0.12);
+}
+
+.remix-swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.remix-swatch-dot {
+  height: 11px;
+  width: 11px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+#remixCompareBtn.active,
+#remixStyleBtn.active,
+#reorderBtn.active {
+  border-color: rgba(217, 255, 0, 0.75);
+  color: #D9FF00;
+  background: rgba(217, 255, 0, 0.12);
+}
+
+@keyframes remixSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.remix-spinning {
+  animation: remixSpin 0.85s linear infinite;
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .ambient-halo,

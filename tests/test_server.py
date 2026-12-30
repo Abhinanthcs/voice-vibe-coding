@@ -72,6 +72,53 @@ class ExtractEditPatchTests(unittest.TestCase):
             server.extract_edit_patch('{"summary": "Nothing changed"}')
 
 
+class ExtractRemixPresetsTests(unittest.TestCase):
+    def test_parses_three_presets_and_sanitizes_css(self) -> None:
+        raw = (
+            "```json\n"
+            + json.dumps(
+                {
+                    "presets": [
+                        {
+                            "id": "a",
+                            "name": "Neon Alley",
+                            "tagline": "Electric cyan and magenta accents.",
+                            "palette": ["#050510", "#111122", "#00F5FF", "#FFFFFF"],
+                            "googleFonts": ["Orbitron", "Inter"],
+                            "css": ":root { --accent: #00F5FF; } body { background: #050510; } <script>alert(1)</script>",
+                        },
+                        {
+                            "id": "b",
+                            "name": "Swiss Brutalist",
+                            "tagline": "Hard borders and stark contrast.",
+                            "palette": ["#FFFFFF", "#F2F2F2", "#FF3B30", "#000000"],
+                            "googleFonts": ["Space Grotesk"],
+                            "css": "body { color: #000; background: #fff; }",
+                        },
+                        {
+                            "id": "c",
+                            "name": "Apple Minimal",
+                            "tagline": "Airy glass and soft shadows.",
+                            "palette": ["#F5F5F7", "#FFFFFF", "#0071E3", "#1D1D1F"],
+                            "googleFonts": ["Inter"],
+                            "css": "button { border-radius: 999px; }",
+                        },
+                    ]
+                }
+            )
+            + "\n```"
+        )
+        presets = server.extract_remix_presets(raw)
+        self.assertEqual(len(presets), 3)
+        self.assertEqual([p["id"] for p in presets], ["a", "b", "c"])
+        self.assertNotIn("<script>", presets[0]["css"])
+        self.assertEqual(presets[0]["googleFonts"], ["Orbitron", "Inter"])
+
+    def test_rejects_empty_presets(self) -> None:
+        with self.assertRaises(ValueError):
+            server.extract_remix_presets('{"presets": []}')
+
+
 class ExtractPagesTests(unittest.TestCase):
     def test_extracts_multiple_named_pages(self) -> None:
         raw = (
@@ -348,6 +395,68 @@ class ServerHttpTests(unittest.TestCase):
                 body = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(sorted(body["pages"].keys()), ["index.html", "pricing.html"])
                 self.assertIn("<h1>Home</h1>", body["html"])
+
+    def test_remix_endpoint_returns_presets(self) -> None:
+        fake_interaction = SimpleNamespace(
+            id="int-remix-1",
+            output_text=json.dumps(
+                {
+                    "presets": [
+                        {
+                            "id": "a",
+                            "name": "Cyber Dusk",
+                            "tagline": "Neon cyan on deep indigo.",
+                            "palette": ["#07071A", "#121233", "#00F5FF", "#F6F3EA"],
+                            "googleFonts": ["Space Grotesk"],
+                            "css": ":root { --bg: #07071A; } body { background: #07071A; }",
+                        },
+                        {
+                            "id": "b",
+                            "name": "Acid Grid",
+                            "tagline": "Brutalist volt borders.",
+                            "palette": ["#0A0A0A", "#171717", "#D9FF00", "#FFFFFF"],
+                            "googleFonts": ["JetBrains Mono"],
+                            "css": "body { background: #0A0A0A; color: #FFFFFF; }",
+                        },
+                        {
+                            "id": "c",
+                            "name": "Paper Clean",
+                            "tagline": "Minimal alabaster light.",
+                            "palette": ["#FAFAFA", "#FFFFFF", "#111111", "#111111"],
+                            "googleFonts": ["Inter"],
+                            "css": "body { background: #FAFAFA; color: #111111; }",
+                        },
+                    ]
+                }
+            ),
+        )
+
+        class FakeClient:
+            def __init__(self) -> None:
+                self.interactions = SimpleNamespace(create=lambda **kwargs: fake_interaction)
+
+        with patch.object(server, "get_genai_client", return_value=FakeClient()):
+            req = urllib.request.Request(
+                self._url("/api/remix"),
+                data=json.dumps(
+                    {
+                        "vibe": "cyberpunk",
+                        "cssContext": ":root { --bg: #fff; }",
+                        "pageNames": ["index.html", "pricing.html"],
+                    }
+                ).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Gemini-Api-Key": "test-key",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                body = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(len(body["presets"]), 3)
+                self.assertEqual(body["presets"][0]["name"], "Cyber Dusk")
+                self.assertEqual(body["vibe"], "cyberpunk")
 
     def test_exports_vercel_handler(self) -> None:
         self.assertTrue(issubclass(server.handler, BaseHTTPRequestHandler))

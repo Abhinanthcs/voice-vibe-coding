@@ -51,6 +51,76 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   html.__vc_inspect_active, html.__vc_inspect_active * {
     cursor: crosshair !important;
   }
+  html.__vc_reorder_active, html.__vc_reorder_active * {
+    cursor: grab !important;
+    user-select: none !important;
+    -webkit-user-select: none !important;
+  }
+  html.__vc_reorder_dragging, html.__vc_reorder_dragging * {
+    cursor: grabbing !important;
+  }
+  #__vc_reorder_box {
+    position: fixed;
+    pointer-events: none;
+    z-index: 2147483646;
+    box-sizing: border-box;
+    display: none;
+    border-radius: 4px;
+    border: 2px dashed #D9FF00;
+    background: rgba(217, 255, 0, 0.06);
+    box-shadow: 0 0 0 1px rgba(7, 7, 11, 0.55);
+  }
+  .__vc_reorder_bar {
+    position: absolute;
+    top: -26px;
+    left: -2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: #07070B;
+    color: #D9FF00;
+    border: 1px solid rgba(217, 255, 0, 0.75);
+    font-family: "JetBrains Mono", Consolas, monospace;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: auto;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  }
+  .__vc_reorder_bar button {
+    all: unset;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    background: rgba(217, 255, 0, 0.14);
+    color: #D9FF00;
+    font-size: 10px;
+    cursor: pointer !important;
+  }
+  .__vc_reorder_bar button:hover {
+    background: #D9FF00;
+    color: #07070B;
+  }
+  #__vc_drop_line {
+    position: fixed;
+    pointer-events: none;
+    z-index: 2147483647;
+    display: none;
+    background: #D9FF00;
+    border-radius: 999px;
+    box-shadow: 0 0 12px rgba(217, 255, 0, 0.9), 0 0 3px #07070B;
+  }
+  .__vc_dragging_source {
+    opacity: 0.42 !important;
+    outline: 2px solid #D9FF00 !important;
+    outline-offset: 2px !important;
+  }
 </style>
 <script ${INSPECTOR_ATTR}="script">
 (function () {
@@ -61,6 +131,13 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   var inspectEnabled = false;
   var hoveredEl = null;
   var selectedEl = null;
+  var reorderEnabled = false;
+  var reorderHoveredEl = null;
+  var dragSourceEl = null;
+  var dragParentEl = null;
+  var dragFromIndex = -1;
+  var dragTargetIndex = -1;
+  var dragMoved = false;
 
   var hoverBox = document.createElement("div");
   hoverBox.id = "__vc_hover_box";
@@ -76,10 +153,39 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   selectBadge.className = "__vc_badge";
   selectBox.appendChild(selectBadge);
 
+  var reorderBox = document.createElement("div");
+  reorderBox.id = "__vc_reorder_box";
+  reorderBox.setAttribute(ATTR, "overlay");
+  var reorderBar = document.createElement("div");
+  reorderBar.className = "__vc_reorder_bar";
+  reorderBar.setAttribute(ATTR, "overlay");
+  var reorderLabel = document.createElement("span");
+  reorderLabel.setAttribute(ATTR, "overlay");
+  var reorderUpBtn = document.createElement("button");
+  reorderUpBtn.type = "button";
+  reorderUpBtn.title = "Move before previous sibling";
+  reorderUpBtn.textContent = "↑";
+  reorderUpBtn.setAttribute(ATTR, "overlay");
+  var reorderDownBtn = document.createElement("button");
+  reorderDownBtn.type = "button";
+  reorderDownBtn.title = "Move after next sibling";
+  reorderDownBtn.textContent = "↓";
+  reorderDownBtn.setAttribute(ATTR, "overlay");
+  reorderBar.appendChild(reorderLabel);
+  reorderBar.appendChild(reorderUpBtn);
+  reorderBar.appendChild(reorderDownBtn);
+  reorderBox.appendChild(reorderBar);
+
+  var dropLine = document.createElement("div");
+  dropLine.id = "__vc_drop_line";
+  dropLine.setAttribute(ATTR, "overlay");
+
   function ensureOverlays() {
     if (!document.body) return;
     if (!hoverBox.parentNode) document.body.appendChild(hoverBox);
     if (!selectBox.parentNode) document.body.appendChild(selectBox);
+    if (!reorderBox.parentNode) document.body.appendChild(reorderBox);
+    if (!dropLine.parentNode) document.body.appendChild(dropLine);
   }
 
   function isInspectorNode(node) {
@@ -326,6 +432,251 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
     selectBox.style.display = "none";
   }
 
+  function isReorderableCandidate(el) {
+    if (!el || isInspectorNode(el)) return false;
+    if (el === document.body || el === document.documentElement) return false;
+    var tag = (el.tagName || "").toLowerCase();
+    if (tag === "script" || tag === "style" || tag === "meta" || tag === "link" || tag === "head") return false;
+    var parent = el.parentElement;
+    if (!parent) return false;
+    return getCleanChildren(parent).length >= 2;
+  }
+
+  function findReorderableElement(startEl) {
+    var curr = startEl;
+    while (curr && curr !== document.body && curr !== document.documentElement) {
+      if (isReorderableCandidate(curr)) return curr;
+      curr = curr.parentElement;
+    }
+    return null;
+  }
+
+  function positionReorderBox(el) {
+    if (!el || !reorderEnabled) {
+      reorderBox.style.display = "none";
+      return;
+    }
+    ensureOverlays();
+    var rect = el.getBoundingClientRect();
+    if (rect.width === 0 && rect.height === 0) {
+      reorderBox.style.display = "none";
+      return;
+    }
+    reorderBox.style.display = "block";
+    reorderBox.style.top = Math.max(2, rect.top) + "px";
+    reorderBox.style.left = Math.max(2, rect.left) + "px";
+    reorderBox.style.width = rect.width + "px";
+    reorderBox.style.height = rect.height + "px";
+    var topBarOffset = rect.top < 30 ? 4 : -26;
+    reorderBar.style.top = topBarOffset + "px";
+    var tag = (el.tagName || "").toLowerCase();
+    reorderLabel.textContent = "⋮⋮ <" + tag + ">";
+  }
+
+  function performSiblingMove(parent, fromIdx, toIdx, el) {
+    if (!parent || fromIdx < 0 || toIdx < 0 || fromIdx === toIdx) return false;
+    var siblings = getCleanChildren(parent);
+    if (fromIdx >= siblings.length || toIdx >= siblings.length) return false;
+    var node = siblings[fromIdx];
+    var parentPath = getElementPath(parent);
+    if (parentPath === null) return false;
+
+    if (toIdx > fromIdx) {
+      var afterNode = siblings[toIdx];
+      parent.insertBefore(node, afterNode ? afterNode.nextSibling : null);
+    } else {
+      var beforeNode = siblings[toIdx];
+      parent.insertBefore(node, beforeNode || null);
+    }
+
+    window.parent.postMessage({
+      type: "vc:reorder-element",
+      payload: {
+        parentPath: parentPath,
+        fromIndex: fromIdx,
+        toIndex: toIdx,
+        tag: (el.tagName || "").toLowerCase()
+      }
+    }, "*");
+    return true;
+  }
+
+  function setReorder(enabled) {
+    reorderEnabled = Boolean(enabled);
+    document.documentElement.classList.toggle("__vc_reorder_active", reorderEnabled);
+    if (!reorderEnabled) {
+      endDragCleanup();
+      reorderHoveredEl = null;
+      reorderBox.style.display = "none";
+      dropLine.style.display = "none";
+    }
+  }
+
+  function endDragCleanup() {
+    if (dragSourceEl) {
+      dragSourceEl.classList.remove("__vc_dragging_source");
+    }
+    dragSourceEl = null;
+    dragParentEl = null;
+    dragFromIndex = -1;
+    dragTargetIndex = -1;
+    dragMoved = false;
+    dropLine.style.display = "none";
+    document.documentElement.classList.remove("__vc_reorder_dragging");
+  }
+
+  function isHorizontalContainer(parent) {
+    if (!parent || !window.getComputedStyle) return false;
+    var cs = window.getComputedStyle(parent);
+    if (cs.display === "flex" || cs.display === "inline-flex") {
+      return cs.flexDirection.indexOf("row") === 0;
+    }
+    if (cs.display === "grid" || cs.display === "inline-grid") {
+      var cols = (cs.gridTemplateColumns || "").trim().split(/\s+/).filter(Boolean);
+      return cols.length > 1;
+    }
+    return false;
+  }
+
+  function updateDropTarget(clientX, clientY) {
+    if (!dragParentEl || !dragSourceEl) return;
+    var siblings = getCleanChildren(dragParentEl);
+    if (siblings.length < 2) return;
+
+    var horizontal = isHorizontalContainer(dragParentEl);
+    var bestIdx = -1;
+    var bestDist = Infinity;
+    var chosenRect = null;
+    var insertBefore = true;
+
+    for (var i = 0; i < siblings.length; i++) {
+      var sib = siblings[i];
+      if (sib === dragSourceEl) continue;
+      var rect = sib.getBoundingClientRect();
+      var cx = rect.left + rect.width / 2;
+      var cy = rect.top + rect.height / 2;
+      var dist = horizontal
+        ? Math.hypot(clientX - cx, clientY - cy)
+        : Math.abs(clientY - cy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        chosenRect = rect;
+        if (horizontal) {
+          insertBefore = clientX < cx;
+          bestIdx = insertBefore ? i : i + 1;
+        } else {
+          insertBefore = clientY < cy;
+          bestIdx = insertBefore ? i : i + 1;
+        }
+      }
+    }
+
+    if (!chosenRect || bestIdx < 0) {
+      dropLine.style.display = "none";
+      dragTargetIndex = -1;
+      return;
+    }
+
+    // Convert insertion slot to final array index after removing dragFromIndex
+    var finalIndex = dragFromIndex < bestIdx ? bestIdx - 1 : bestIdx;
+    finalIndex = Math.max(0, Math.min(siblings.length - 1, finalIndex));
+    dragTargetIndex = finalIndex;
+
+    dropLine.style.display = "block";
+    if (horizontal) {
+      var lineX = insertBefore ? chosenRect.left - 2 : chosenRect.right - 2;
+      dropLine.style.top = chosenRect.top + "px";
+      dropLine.style.left = Math.max(0, lineX) + "px";
+      dropLine.style.width = "4px";
+      dropLine.style.height = Math.max(16, chosenRect.height) + "px";
+    } else {
+      var lineY = insertBefore ? chosenRect.top - 2 : chosenRect.bottom - 2;
+      dropLine.style.top = Math.max(0, lineY) + "px";
+      dropLine.style.left = chosenRect.left + "px";
+      dropLine.style.width = Math.max(24, chosenRect.width) + "px";
+      dropLine.style.height = "4px";
+    }
+  }
+
+  reorderUpBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!reorderHoveredEl || !reorderHoveredEl.parentElement) return;
+    var parent = reorderHoveredEl.parentElement;
+    var idx = getCleanChildren(parent).indexOf(reorderHoveredEl);
+    if (idx > 0 && performSiblingMove(parent, idx, idx - 1, reorderHoveredEl)) {
+      positionReorderBox(reorderHoveredEl);
+    }
+  });
+
+  reorderDownBtn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!reorderHoveredEl || !reorderHoveredEl.parentElement) return;
+    var parent = reorderHoveredEl.parentElement;
+    var siblings = getCleanChildren(parent);
+    var idx = siblings.indexOf(reorderHoveredEl);
+    if (idx >= 0 && idx < siblings.length - 1 && performSiblingMove(parent, idx, idx + 1, reorderHoveredEl)) {
+      positionReorderBox(reorderHoveredEl);
+    }
+  });
+
+  document.addEventListener("pointerdown", function (e) {
+    if (!reorderEnabled || e.button !== 0) return;
+    if (e.target && e.target.closest && e.target.closest(".__vc_reorder_bar")) return;
+    var candidate = findReorderableElement(e.target);
+    if (!candidate || !candidate.parentElement) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    dragSourceEl = candidate;
+    dragParentEl = candidate.parentElement;
+    dragFromIndex = getCleanChildren(dragParentEl).indexOf(candidate);
+    dragTargetIndex = dragFromIndex;
+    dragMoved = false;
+    reorderHoveredEl = candidate;
+    dragSourceEl.classList.add("__vc_dragging_source");
+    document.documentElement.classList.add("__vc_reorder_dragging");
+    reorderBox.style.display = "none";
+  }, true);
+
+  document.addEventListener("pointermove", function (e) {
+    if (!reorderEnabled) return;
+    if (dragSourceEl) {
+      dragMoved = true;
+      updateDropTarget(e.clientX, e.clientY);
+      // Gentle edge auto-scroll during drag
+      if (e.clientY < 48) window.scrollBy(0, -10);
+      else if (e.clientY > window.innerHeight - 48) window.scrollBy(0, 10);
+      return;
+    }
+    var candidate = findReorderableElement(e.target);
+    if (!candidate) {
+      reorderHoveredEl = null;
+      reorderBox.style.display = "none";
+      return;
+    }
+    if (candidate !== reorderHoveredEl) {
+      reorderHoveredEl = candidate;
+      positionReorderBox(candidate);
+    }
+  }, true);
+
+  document.addEventListener("pointerup", function () {
+    if (!reorderEnabled || !dragSourceEl) return;
+    var el = dragSourceEl;
+    var parent = dragParentEl;
+    var fromIdx = dragFromIndex;
+    var toIdx = dragTargetIndex;
+    var didMove = dragMoved && toIdx >= 0 && toIdx !== fromIdx;
+    endDragCleanup();
+    if (didMove) {
+      performSiblingMove(parent, fromIdx, toIdx, el);
+    }
+    reorderHoveredEl = el;
+    positionReorderBox(el);
+  }, true);
+
   document.addEventListener("mousemove", function (e) {
     if (!inspectEnabled) return;
     var target = e.target;
@@ -342,6 +693,11 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   document.addEventListener("click", function (e) {
     var target = e.target;
     if (!target || isInspectorNode(target) || target === document.documentElement) return;
+    if (reorderEnabled) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (!inspectEnabled) {
       var link = target.closest ? target.closest("a[href]") : null;
       if (link) {
@@ -375,6 +731,11 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   }, true);
 
   document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && reorderEnabled) {
+      setReorder(false);
+      window.parent.postMessage({ type: "vc:reorder-exit" }, "*");
+      return;
+    }
     if (e.key === "Escape" && (inspectEnabled || selectedEl)) {
       setInspect(false);
       clearSelection();
@@ -385,22 +746,61 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   window.addEventListener("scroll", function () {
     if (hoveredEl && inspectEnabled) positionBox(hoverBox, hoverBadge, hoveredEl);
     if (selectedEl) positionBox(selectBox, selectBadge, selectedEl);
+    if (reorderHoveredEl && reorderEnabled && !dragSourceEl) positionReorderBox(reorderHoveredEl);
   }, true);
 
   window.addEventListener("resize", function () {
     if (hoveredEl && inspectEnabled) positionBox(hoverBox, hoverBadge, hoveredEl);
     if (selectedEl) positionBox(selectBox, selectBadge, selectedEl);
+    if (reorderHoveredEl && reorderEnabled && !dragSourceEl) positionReorderBox(reorderHoveredEl);
   });
+
+  function applyRemixLive(preset) {
+    var existingStyle = document.getElementById("__vc_remix_style");
+    var existingFont = document.querySelector("link[data-vc-remix-font]");
+    if (!preset || !preset.css) {
+      if (existingStyle && existingStyle.parentNode) existingStyle.parentNode.removeChild(existingStyle);
+      if (existingFont && existingFont.parentNode) existingFont.parentNode.removeChild(existingFont);
+      return;
+    }
+    var head = document.head || document.documentElement;
+    if (preset.fontsUrl) {
+      if (!existingFont) {
+        existingFont = document.createElement("link");
+        existingFont.setAttribute("data-vc-remix-font", "true");
+        existingFont.rel = "stylesheet";
+        head.appendChild(existingFont);
+      }
+      if (existingFont.getAttribute("href") !== preset.fontsUrl) {
+        existingFont.setAttribute("href", preset.fontsUrl);
+      }
+    } else if (existingFont && existingFont.parentNode) {
+      existingFont.parentNode.removeChild(existingFont);
+    }
+    if (!existingStyle) {
+      existingStyle = document.createElement("style");
+      existingStyle.id = "__vc_remix_style";
+      existingStyle.setAttribute("data-vc-remix", String(preset.id || "custom"));
+      head.appendChild(existingStyle);
+    } else {
+      existingStyle.setAttribute("data-vc-remix", String(preset.id || "custom"));
+    }
+    existingStyle.textContent = String(preset.css);
+  }
 
   window.addEventListener("message", function (e) {
     var data = e.data;
     if (!data || typeof data !== "object") return;
     if (data.type === "vc:set-inspect") {
       setInspect(data.enabled);
+    } else if (data.type === "vc:set-reorder") {
+      setReorder(data.enabled);
     } else if (data.type === "vc:clear-selection") {
       clearSelection();
     } else if (data.type === "vc:apply-patch") {
       applyPatchLive(data.target, data.patch);
+    } else if (data.type === "vc:apply-remix") {
+      applyRemixLive(data.preset || null);
     }
   });
 })();
@@ -552,6 +952,63 @@ export function applyPatchToHtmlString(rawHtml, target, patch) {
   // Ensure no inspector nodes ever leak into the saved document.
   doc.querySelectorAll(`[${INSPECTOR_ATTR}]`).forEach((node) => node.remove());
   doc.documentElement.classList.remove("__vc_inspect_active");
+
+  const serialized = doc.documentElement.outerHTML;
+  return hasDoctype ? `${doctypeMatch}\n${serialized}` : serialized;
+}
+
+/**
+ * Apply a drag-and-drop sibling reorder move to the canonical HTML source string
+ * so undo/redo, code drawer, persistence, and ZIP export stay in sync.
+ *
+ * @param {string} rawHtml
+ * @param {{ parentPath?: number[], fromIndex?: number, toIndex?: number }} payload
+ * @returns {string}
+ */
+export function applyReorderToHtmlString(rawHtml, payload) {
+  const html = String(rawHtml || "");
+  if (!html.trim() || !payload || !Array.isArray(payload.parentPath)) return html;
+
+  const { parentPath, fromIndex, toIndex } = payload;
+  if (
+    typeof fromIndex !== "number" ||
+    typeof toIndex !== "number" ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex === toIndex
+  ) {
+    return html;
+  }
+
+  const hasDoctype = /^\s*<!doctype\s+html[^>]*>/i.test(html);
+  const doctypeMatch = hasDoctype
+    ? html.match(/^\s*(<!doctype\s+html[^>]*>)/i)?.[1] || "<!DOCTYPE html>"
+    : "";
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+  const parent =
+    parentPath.length === 0 ? doc.body : resolveElementInDoc(doc, { path: parentPath });
+  if (!parent) return html;
+
+  const siblings = getCleanChildren(parent);
+  if (fromIndex >= siblings.length || toIndex >= siblings.length) return html;
+
+  const node = siblings[fromIndex];
+  if (toIndex > fromIndex) {
+    const afterNode = siblings[toIndex];
+    parent.insertBefore(node, afterNode ? afterNode.nextSibling : null);
+  } else {
+    const beforeNode = siblings[toIndex];
+    parent.insertBefore(node, beforeNode || null);
+  }
+
+  doc.querySelectorAll(`[${INSPECTOR_ATTR}]`).forEach((n) => n.remove());
+  doc.documentElement.classList.remove(
+    "__vc_inspect_active",
+    "__vc_reorder_active",
+    "__vc_reorder_dragging"
+  );
 
   const serialized = doc.documentElement.outerHTML;
   return hasDoctype ? `${doctypeMatch}\n${serialized}` : serialized;

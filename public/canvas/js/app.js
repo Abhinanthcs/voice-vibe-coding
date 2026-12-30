@@ -2,9 +2,16 @@ import { createSpeechController } from "./buttons/speech.js?v=7";
 import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js?v=10";
 import {
   applyPatchToHtmlString,
+  applyReorderToHtmlString,
   formatElementLabel,
   injectInspectorIntoHtml
-} from "./preview/elementEditor.js?v=9";
+} from "./preview/elementEditor.js?v=11";
+import {
+  applyRemixToAllPages,
+  buildGoogleFontsUrl,
+  detectRemixVoiceCommand,
+  extractCssContext
+} from "./preview/styleRemix.js?v=1";
 
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");
@@ -49,6 +56,10 @@ const promptChips = document.querySelectorAll(".prompt-chip");
 // Click-to-edit element selector controls
 const selectElementBtn = document.getElementById("selectElementBtn");
 const selectElementTooltip = document.getElementById("selectElementTooltip");
+const reorderBtn = document.getElementById("reorderBtn");
+const reorderTooltip = document.getElementById("reorderTooltip");
+const reorderHintBar = document.getElementById("reorderHintBar");
+const exitReorderBtn = document.getElementById("exitReorderBtn");
 const selectedElementBar = document.getElementById("selectedElementBar");
 const selectedElementLabel = document.getElementById("selectedElementLabel");
 const selectedElementPreview = document.getElementById("selectedElementPreview");
@@ -59,6 +70,23 @@ const fullscreenExitIcon = document.getElementById("fullscreenExitIcon");
 const fullscreenTooltip = document.getElementById("fullscreenTooltip");
 const exitFullscreenBtn = document.getElementById("exitFullscreenBtn");
 const pageSwitcherBar = document.getElementById("pageSwitcherBar");
+const remixStyleBtn = document.getElementById("remixStyleBtn");
+const remixPanel = document.getElementById("remixPanel");
+const remixVibeInput = document.getElementById("remixVibeInput");
+const remixGenerateBtn = document.getElementById("remixGenerateBtn");
+const remixSpinIcon = document.getElementById("remixSpinIcon");
+const remixPresetsGrid = document.getElementById("remixPresetsGrid");
+const remixStatusLabel = document.getElementById("remixStatusLabel");
+const remixPageSyncBadge = document.getElementById("remixPageSyncBadge");
+const remixCompareBtn = document.getElementById("remixCompareBtn");
+const remixResetBtn = document.getElementById("remixResetBtn");
+const remixKeepBtn = document.getElementById("remixKeepBtn");
+const closeRemixBtn = document.getElementById("closeRemixBtn");
+const remixVibeChips = document.querySelectorAll(".remix-vibe-chip");
+const compareOriginalWrap = document.getElementById("compareOriginalWrap");
+const previewCompareFrame = document.getElementById("previewCompareFrame");
+const previewPrimaryWrap = document.getElementById("previewPrimaryWrap");
+const compareActiveBadge = document.getElementById("compareActiveBadge");
 const attachImageBtn = document.getElementById("attachImageBtn");
 const imageFileInput = document.getElementById("imageFileInput");
 const attachedImageBar = document.getElementById("attachedImageBar");
@@ -96,10 +124,17 @@ let voiceBuffer = [];
 let voiceBatchTimer = null;
 
 let isInspectMode = false;
+let isReorderMode = false;
 let selectedElement = null;
 let isPreviewFullscreenFallback = false;
 let pendingImage = null;
 let dragDepth = 0;
+
+let remixPresets = [];
+let activeRemixId = null;
+let remixBasePages = null;
+let isRemixCompareOpen = false;
+let isRemixing = false;
 
 let currentState = loadSavedSession();
 const history = [];
@@ -160,8 +195,16 @@ document.addEventListener("keydown", (event) => {
     exitPreviewFullscreen();
     return;
   }
+  if (remixPanel && !remixPanel.hidden) {
+    setRemixPanelOpen(false);
+    return;
+  }
   if (codePane?.classList.contains("open")) {
     setCodeDrawerOpen(false);
+    return;
+  }
+  if (isReorderMode) {
+    setReorderMode(false);
     return;
   }
   if (selectedElement || isInspectMode) {
@@ -454,6 +497,9 @@ function updateElementEditorUi() {
 function setInspectMode(enabled, { announce = true } = {}) {
   const hasHtml = Boolean(currentState.html && currentState.html.trim());
   isInspectMode = Boolean(enabled) && hasHtml;
+  if (isInspectMode && isReorderMode) {
+    setReorderMode(false, { announce: false });
+  }
   postToPreview({ type: "vc:set-inspect", enabled: isInspectMode });
   updateElementEditorUi();
   if (announce && hasHtml) {
@@ -467,6 +513,54 @@ function setInspectMode(enabled, { announce = true } = {}) {
     );
   }
 }
+
+function setReorderMode(enabled, { announce = true } = {}) {
+  const hasHtml = Boolean(currentState.html && currentState.html.trim());
+  isReorderMode = Boolean(enabled) && hasHtml;
+  if (isReorderMode) {
+    if (isInspectMode || selectedElement) {
+      clearElementSelection({ exitInspect: true });
+    }
+    if (remixPanel && !remixPanel.hidden) {
+      setRemixPanelOpen(false);
+    }
+  }
+  if (reorderBtn) {
+    reorderBtn.classList.toggle("active", isReorderMode);
+    reorderBtn.setAttribute("aria-pressed", String(isReorderMode));
+  }
+  if (reorderTooltip) {
+    reorderTooltip.textContent = isReorderMode ? "Exit reorder mode" : "Drag to reorder";
+  }
+  if (reorderHintBar) {
+    reorderHintBar.hidden = !isReorderMode;
+  }
+  postToPreview({ type: "vc:set-reorder", enabled: isReorderMode });
+  if (announce) {
+    setStatus(
+      isReorderMode
+        ? "Reorder mode active — drag any block or use ↑/↓"
+        : isListening
+          ? "Listening…"
+          : "Reorder mode off",
+      isListening ? "listening" : "default"
+    );
+  }
+}
+
+reorderBtn?.addEventListener("click", () => {
+  setReorderMode(!isReorderMode);
+});
+
+exitReorderBtn?.addEventListener("click", () => {
+  setReorderMode(false);
+});
+
+previewFrame?.addEventListener("load", () => {
+  if (isReorderMode) {
+    postToPreview({ type: "vc:set-reorder", enabled: true });
+  }
+});
 
 function clearElementSelection({ exitInspect = false } = {}) {
   selectedElement = null;
@@ -515,6 +609,30 @@ window.addEventListener("message", (event) => {
   } else if (data.type === "vc:inspect-exit") {
     clearElementSelection({ exitInspect: true });
     setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
+  } else if (data.type === "vc:reorder-exit") {
+    setReorderMode(false);
+  } else if (data.type === "vc:reorder-element" && data.payload) {
+    const nextHtml = applyReorderToHtmlString(currentState.html, data.payload);
+    if (nextHtml && nextHtml !== currentState.html) {
+      pushHistory(currentState);
+      redoStack.length = 0;
+      const updatedPages = normalizePagesMap(currentState.pages, currentState.html);
+      const activeKey = findPageKey(updatedPages, currentState.activePage) || "index.html";
+      updatedPages[activeKey] = nextHtml;
+      currentState = {
+        ...currentState,
+        html: nextHtml,
+        pages: updatedPages,
+        activePage: activeKey
+      };
+      renderOutput({ preserveIframe: true });
+      const tagLabel = data.payload.tag ? `<${data.payload.tag}>` : "element";
+      logMessage(`Reordered ${tagLabel} (position ${data.payload.fromIndex + 1} → ${data.payload.toIndex + 1}).`);
+      setStatus(
+        isListening ? `Listening… (moved ${tagLabel})` : `Moved ${tagLabel} · Undo available`,
+        isListening ? "listening" : "default"
+      );
+    }
   } else if (data.type === "vc:navigate-page") {
     const requested = String(data.href || "index.html").trim().toLowerCase();
     const matchedKey = findPageKey(currentState.pages, requested);
@@ -764,7 +882,11 @@ function renderOutput({ preserveIframe = false } = {}) {
     previewFrame.removeAttribute("srcdoc");
     previewFrame.hidden = true;
     emptyState.hidden = false;
-    if (selectedElement || isInspectMode) {
+    if (isReorderMode) {
+    setReorderMode(false);
+    return;
+  }
+  if (selectedElement || isInspectMode) {
       clearElementSelection({ exitInspect: true });
     }
     if (isPreviewFullscreen()) {
@@ -787,6 +909,21 @@ function renderOutput({ preserveIframe = false } = {}) {
   redoBtn.disabled = redoStack.length === 0;
   exportBtn.disabled = !hasHtml;
   if (copyCodeBtn) copyCodeBtn.disabled = !hasHtml;
+  if (remixStyleBtn) remixStyleBtn.disabled = !hasHtml;
+  if (reorderBtn) reorderBtn.disabled = !hasHtml;
+  if (!hasHtml && isReorderMode) {
+    setReorderMode(false, { announce: false });
+  }
+  if (remixPageSyncBadge) {
+    const count = pageKeys.length;
+    remixPageSyncBadge.textContent = count === 1 ? "1 page synced" : `${count} pages synced`;
+  }
+  if (!hasHtml && remixPanel && !remixPanel.hidden) {
+    setRemixPanelOpen(false);
+  }
+  if (isRemixCompareOpen) {
+    syncRemixCompareFrame();
+  }
   updateElementEditorUi();
   updateFullscreenUi();
   persistSession();
@@ -829,6 +966,12 @@ function performClear() {
     redoStack.length = 0;
   }
   currentState = { html: "", pages: {}, activePage: "index.html", output: "", interactionId: null };
+  remixPresets = [];
+  activeRemixId = null;
+  remixBasePages = null;
+  setRemixCompareMode(false);
+  setRemixPanelOpen(false);
+  renderRemixPresets();
   manualInput.value = "";
   renderOutput();
   logMessage("Cleared output & started a fresh session.");
@@ -897,6 +1040,29 @@ function handleLocalVoiceCommand(rawTranscript) {
     return true;
   }
   if (
+    normalized === "reorder" ||
+    normalized === "reorder mode" ||
+    normalized === "reorder sections" ||
+    normalized === "drag mode" ||
+    normalized === "rearrange" ||
+    normalized === "rearrange sections"
+  ) {
+    if (!currentState.html || !currentState.html.trim()) {
+      setStatus("Generate a page first to reorder elements");
+      return true;
+    }
+    setReorderMode(true);
+    return true;
+  }
+  if (
+    normalized === "done reordering" ||
+    normalized === "exit reorder" ||
+    normalized === "stop reordering"
+  ) {
+    setReorderMode(false);
+    return true;
+  }
+  if (
     normalized === "stop editing" ||
     normalized === "deselect" ||
     normalized === "exit select" ||
@@ -904,6 +1070,24 @@ function handleLocalVoiceCommand(rawTranscript) {
   ) {
     clearElementSelection({ exitInspect: true });
     setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
+    return true;
+  }
+
+  const remixCmd = detectRemixVoiceCommand(rawTranscript);
+  if (remixCmd) {
+    if (!currentState.html || !currentState.html.trim()) {
+      setStatus("Generate a page first to remix its style");
+      return true;
+    }
+    if (remixCmd.action === "reset") {
+      applyRemixPresetSelection(null);
+      setStatus(isListening ? "Listening… (reverted to original style)" : "Restored original style");
+      return true;
+    }
+    if (remixVibeInput && remixCmd.vibe) {
+      remixVibeInput.value = remixCmd.vibe;
+    }
+    requestStyleRemix(remixCmd.vibe);
     return true;
   }
   return false;
@@ -1021,6 +1205,10 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image 
       output: data.output || "",
       interactionId: data.interactionId || currentState.interactionId
     };
+    remixBasePages = null;
+    activeRemixId = null;
+    setRemixCompareMode(false);
+    renderRemixPresets();
 
     renderOutput();
     if (clearInputOnSuccess) {
@@ -1416,6 +1604,313 @@ document.addEventListener("paste", (event) => {
   if (!file) return;
   event.preventDefault();
   handleImageFile(file);
+});
+
+/* =========================================================
+   5B. REAL-TIME A/B THEME & STYLE REMIX WHEEL
+   ========================================================= */
+function setRemixPanelOpen(open) {
+  if (!remixPanel || !remixStyleBtn) return;
+  const shouldOpen = Boolean(open) && Boolean(currentState.html && currentState.html.trim());
+  remixPanel.hidden = !shouldOpen;
+  remixStyleBtn.classList.toggle("active", shouldOpen);
+  remixStyleBtn.setAttribute("aria-expanded", String(shouldOpen));
+  if (shouldOpen) {
+    renderRemixPresets();
+    remixVibeInput?.focus({ preventScroll: true });
+  }
+}
+
+function syncRemixCompareFrame() {
+  if (!previewCompareFrame || !compareOriginalWrap || !previewPrimaryWrap) return;
+  if (!isRemixCompareOpen || !currentState.html) {
+    compareOriginalWrap.classList.add("hidden");
+    compareActiveBadge?.classList.add("hidden");
+    previewPrimaryWrap.classList.remove("w-1/2");
+    previewPrimaryWrap.classList.add("w-full");
+    previewCompareFrame.removeAttribute("srcdoc");
+    return;
+  }
+  const sourcePages = remixBasePages || normalizePagesMap(currentState.pages, currentState.html);
+  const activeKey = findPageKey(sourcePages, currentState.activePage) || Object.keys(sourcePages)[0];
+  const originalHtml = activeKey ? sourcePages[activeKey] || "" : "";
+  previewCompareFrame.srcdoc = originalHtml;
+  compareOriginalWrap.classList.remove("hidden");
+  previewPrimaryWrap.classList.remove("w-full");
+  previewPrimaryWrap.classList.add("w-1/2");
+  if (compareActiveBadge) {
+    compareActiveBadge.textContent = activeRemixId ? `REMIX ${activeRemixId.toUpperCase()}` : "CURRENT";
+    compareActiveBadge.classList.remove("hidden");
+  }
+}
+
+function setRemixCompareMode(enabled) {
+  isRemixCompareOpen = Boolean(enabled) && Boolean(currentState.html && currentState.html.trim());
+  remixCompareBtn?.classList.toggle("active", isRemixCompareOpen);
+  remixCompareBtn?.setAttribute("aria-pressed", String(isRemixCompareOpen));
+  syncRemixCompareFrame();
+}
+
+function renderRemixPresets() {
+  if (!remixPresetsGrid) return;
+  remixPresetsGrid.innerHTML = "";
+  if (remixKeepBtn) {
+    remixKeepBtn.disabled = !activeRemixId;
+  }
+  if (remixResetBtn) {
+    remixResetBtn.disabled = !activeRemixId && !remixBasePages;
+  }
+
+  if (remixPresets.length === 0) {
+    const emptyNote = document.createElement("div");
+    emptyNote.className =
+      "col-span-3 rounded-xl border border-dashed border-[#F6F3EA]/15 px-3 py-4 text-center font-mono text-[10px] text-[#F6F3EA]/50";
+    emptyNote.textContent =
+      'Enter a vibe or click Remix to generate 3 instant A / B / C themes across all pages.';
+    remixPresetsGrid.appendChild(emptyNote);
+    return;
+  }
+
+  remixPresets.forEach((preset) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const isActive = preset.id === activeRemixId;
+    btn.className = `remix-preset-card${isActive ? " active" : ""}`;
+    btn.setAttribute("aria-pressed", String(isActive));
+
+    const header = document.createElement("div");
+    header.className = "flex items-center justify-between gap-1 w-full";
+    const tag = document.createElement("span");
+    tag.className = "font-mono text-[10px] font-bold uppercase text-[#D9FF00]";
+    tag.textContent = preset.id.toUpperCase();
+    const swatches = document.createElement("span");
+    swatches.className = "remix-swatch-row";
+    (preset.palette || []).slice(0, 4).forEach((hex) => {
+      const dot = document.createElement("span");
+      dot.className = "remix-swatch-dot";
+      dot.style.backgroundColor = hex;
+      swatches.appendChild(dot);
+    });
+    header.appendChild(tag);
+    header.appendChild(swatches);
+
+    const name = document.createElement("span");
+    name.className = "font-display text-[11px] font-semibold text-[#F6F3EA] leading-tight line-clamp-1";
+    name.textContent = preset.name;
+
+    const tagline = document.createElement("span");
+    tagline.className = "text-[9.5px] leading-snug text-[#F6F3EA]/55 line-clamp-2";
+    tagline.textContent = preset.tagline || "Live CSS token override";
+
+    btn.appendChild(header);
+    btn.appendChild(name);
+    btn.appendChild(tagline);
+
+    btn.addEventListener("click", () => {
+      applyRemixPresetSelection(preset.id);
+    });
+    remixPresetsGrid.appendChild(btn);
+  });
+}
+
+function applyRemixPresetSelection(presetId) {
+  const currentPages = normalizePagesMap(currentState.pages, currentState.html);
+  if (Object.keys(currentPages).length === 0) return;
+
+  if (!presetId) {
+    const basePages = remixBasePages ? { ...remixBasePages } : applyRemixToAllPages(currentPages, null);
+    const activeKey = findPageKey(basePages, currentState.activePage) || Object.keys(basePages)[0] || "index.html";
+    activeRemixId = null;
+    currentState = {
+      ...currentState,
+      pages: basePages,
+      activePage: activeKey,
+      html: basePages[activeKey] || ""
+    };
+    postToPreview({ type: "vc:apply-remix", preset: null });
+    renderOutput({ preserveIframe: true });
+    renderRemixPresets();
+    if (remixStatusLabel) remixStatusLabel.textContent = "Showing original theme";
+    if (compareActiveBadge && isRemixCompareOpen) compareActiveBadge.textContent = "CURRENT";
+    return;
+  }
+
+  const preset = remixPresets.find((item) => item.id === presetId);
+  if (!preset) return;
+
+  if (!remixBasePages) {
+    remixBasePages = { ...currentPages };
+  }
+
+  const remixedPages = applyRemixToAllPages(remixBasePages, preset);
+  const activeKey = findPageKey(remixedPages, currentState.activePage) || Object.keys(remixedPages)[0] || "index.html";
+  activeRemixId = preset.id;
+
+  currentState = {
+    ...currentState,
+    pages: remixedPages,
+    activePage: activeKey,
+    html: remixedPages[activeKey] || ""
+  };
+
+  postToPreview({
+    type: "vc:apply-remix",
+    preset: {
+      id: preset.id,
+      css: preset.css,
+      fontsUrl: buildGoogleFontsUrl(preset.googleFonts || [])
+    }
+  });
+  renderOutput({ preserveIframe: true });
+  renderRemixPresets();
+
+  const pageCount = Object.keys(remixedPages).length;
+  if (remixStatusLabel) {
+    remixStatusLabel.textContent = `Active: ${preset.id.toUpperCase()} · ${preset.name}`;
+  }
+  if (compareActiveBadge && isRemixCompareOpen) {
+    compareActiveBadge.textContent = `REMIX ${preset.id.toUpperCase()}`;
+  }
+  setStatus(
+    isListening
+      ? `Listening… (Remix ${preset.id.toUpperCase()}: ${preset.name})`
+      : `Style Remix ${preset.id.toUpperCase()} applied (${pageCount} ${pageCount === 1 ? "page" : "pages"})`,
+    isListening ? "listening" : "default"
+  );
+}
+
+function saveActiveRemix() {
+  if (!activeRemixId) return;
+  const preset = remixPresets.find((item) => item.id === activeRemixId);
+  if (remixBasePages) {
+    pushHistory({
+      ...currentState,
+      pages: { ...remixBasePages },
+      html: remixBasePages[currentState.activePage] || currentState.html
+    });
+    redoStack.length = 0;
+  }
+  remixBasePages = { ...normalizePagesMap(currentState.pages, currentState.html) };
+  activeRemixId = null;
+  setRemixCompareMode(false);
+  renderOutput({ preserveIframe: true });
+  renderRemixPresets();
+  const label = preset ? preset.name : "remixed style";
+  logMessage(`Saved style remix "${label}" across all pages.`);
+  setStatus(`Saved "${label}" to project`);
+}
+
+async function requestStyleRemix(rawVibe = "") {
+  if (isRemixing) return;
+  const pages = normalizePagesMap(currentState.pages, currentState.html);
+  const pageNames = Object.keys(pages);
+  if (pageNames.length === 0) {
+    setStatus("Generate a page first to remix its style");
+    return;
+  }
+
+  if (!hasServerKey && !getClientApiKey()) {
+    const errMsg = "Set GEMINI_API_KEY in the server environment (.env) to remix styles.";
+    setStatus(errMsg, "error");
+    logMessage(errMsg, true);
+    return;
+  }
+
+  const vibe = String(rawVibe || "").trim();
+  isRemixing = true;
+  if (remixGenerateBtn) remixGenerateBtn.disabled = true;
+  remixSpinIcon?.classList.add("remix-spinning");
+  setRemixPanelOpen(true);
+  if (remixStatusLabel) {
+    remixStatusLabel.textContent = vibe ? `Mixing 3 "${vibe}" styles…` : "Mixing 3 style presets…";
+  }
+  setStatus(vibe ? `Remixing style: "${vibe}"…` : "Remixing 3 style presets…", "default", {
+    persist: true
+  });
+
+  try {
+    const headers = { "Content-Type": "application/json" };
+    const clientKey = getClientApiKey();
+    if (clientKey) {
+      headers["X-Gemini-Api-Key"] = clientKey;
+    }
+
+    const baseSource = remixBasePages || pages;
+    const cssContext = extractCssContext(baseSource);
+    const res = await fetch("/api/remix", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        vibe,
+        cssContext,
+        pageNames
+      })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Remix request failed (${res.status})`);
+    }
+    if (!Array.isArray(data.presets) || data.presets.length === 0) {
+      throw new Error("Server returned no style presets.");
+    }
+
+    remixBasePages = remixBasePages || { ...pages };
+    remixPresets = data.presets;
+    renderRemixPresets();
+    applyRemixPresetSelection(remixPresets[0].id);
+    logMessage(
+      `Generated ${remixPresets.length} style remix presets (${remixPresets.map((p) => p.name).join(", ")}).`
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (remixStatusLabel) remixStatusLabel.textContent = msg;
+    setStatus(`Remix failed: ${msg}`, "error");
+    logMessage(msg, true);
+  } finally {
+    isRemixing = false;
+    if (remixGenerateBtn) remixGenerateBtn.disabled = false;
+    remixSpinIcon?.classList.remove("remix-spinning");
+  }
+}
+
+remixStyleBtn?.addEventListener("click", () => {
+  const willOpen = Boolean(remixPanel?.hidden);
+  setRemixPanelOpen(willOpen);
+});
+
+closeRemixBtn?.addEventListener("click", () => {
+  setRemixPanelOpen(false);
+});
+
+remixGenerateBtn?.addEventListener("click", () => {
+  requestStyleRemix(remixVibeInput?.value || "");
+});
+
+remixVibeInput?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    requestStyleRemix(remixVibeInput.value || "");
+  }
+});
+
+remixVibeChips.forEach((chip) => {
+  chip.addEventListener("click", () => {
+    const vibe = chip.getAttribute("data-vibe") || chip.textContent?.trim() || "";
+    if (remixVibeInput) remixVibeInput.value = vibe;
+    requestStyleRemix(vibe);
+  });
+});
+
+remixCompareBtn?.addEventListener("click", () => {
+  setRemixCompareMode(!isRemixCompareOpen);
+});
+
+remixResetBtn?.addEventListener("click", () => {
+  applyRemixPresetSelection(null);
+});
+
+remixKeepBtn?.addEventListener("click", () => {
+  saveActiveRemix();
 });
 
 // Initialize

@@ -26,6 +26,9 @@ MAX_BODY_BYTES = 8_000_000
 MAX_MESSAGE_CHARS = 20_000
 MAX_INSTRUCTION_CHARS = 4_000
 MAX_ELEMENT_HTML_CHARS = 16_000
+MAX_CSS_CONTEXT_CHARS = 18_000
+MAX_REMIX_VIBE_CHARS = 500
+MAX_REMIX_CSS_CHARS = 12_000
 MAX_IMAGE_BYTES = 4_500_000
 ALLOWED_IMAGE_MIME_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 DEFAULT_IMAGE_PROMPT = (
@@ -183,6 +186,127 @@ def extract_edit_patch(raw_text: str) -> dict[str, Any]:
         raise ValueError("Edit patch contained no applicable changes")
 
     return patch
+
+
+def build_remix_system_prompt() -> str:
+    """Build the system instruction for lightweight A/B/C CSS theme remix presets."""
+    return (
+        "You are a world-class visual design systems director. Given the CSS tokens/context "
+        "of an existing website and an optional style vibe, generate EXACTLY 3 distinct, "
+        "production-grade theme remix presets (A, B, C) that ONLY override CSS variables "
+        "and styling rules—never HTML layout or structure.\n"
+        "Respond with ONLY a valid JSON object (no prose) in this exact format:\n"
+        "{\n"
+        '  "presets": [\n'
+        "    {\n"
+        '      "id": "a",\n'
+        '      "name": "Short Name (2-3 words)",\n'
+        '      "tagline": "Brief 1-sentence visual description",\n'
+        '      "palette": ["#bgHex", "#surfaceHex", "#accentHex", "#textHex"],\n'
+        '      "googleFonts": ["Space Grotesk", "Inter"],\n'
+        '      "css": ":root { ... } body { ... } h1, h2, h3 { ... } button, a.btn, [class*=btn] { ... }"\n'
+        "    },\n"
+        '    { "id": "b", ... },\n'
+        '    { "id": "c", ... }\n'
+        "  ]\n"
+        "}\n"
+        "Rules:\n"
+        "- Reuse and override every existing CSS custom property (--var) present in the provided context.\n"
+        "- ALSO include clean visual rules for html, body, headings (h1-h4), cards/sections/articles, "
+        "buttons, inputs, links, and borders/shadows/border-radius so the remix dramatically transforms "
+        "the look even if the page uses Tailwind utility classes or inline CSS.\n"
+        "- Use `!important` sparingly on color/background/font-family/border-radius/box-shadow overrides "
+        "only where needed to reliably override utility classes.\n"
+        "- Preserve layout geometry (do NOT hide elements, do NOT break display:flex/grid, do NOT set position:fixed).\n"
+        "- Make the 3 presets meaningfully different from each other while fitting the requested vibe "
+        "(or 3 contrasting aesthetics if no vibe is given).\n"
+        "- Ensure strong readable text contrast on every preset.\n"
+        "- Never include <script>, <style> tags, @import url(javascript:...), or HTML markup inside `css`.\n"
+        "- Keep each preset's `css` concise (under 2500 characters)."
+    )
+
+
+def _sanitize_remix_css(raw_css: str) -> str:
+    """Strip unsafe tags or script URLs from model-generated CSS overrides."""
+    css = str(raw_css or "").strip()
+    css = re.sub(r"</?style[^>]*>", "", css, flags=re.IGNORECASE)
+    css = re.sub(r"<script[\s\S]*?</script>", "", css, flags=re.IGNORECASE)
+    css = re.sub(r"javascript\s*:", "", css, flags=re.IGNORECASE)
+    css = re.sub(r"expression\s*\(", "", css, flags=re.IGNORECASE)
+    if len(css) > MAX_REMIX_CSS_CHARS:
+        css = css[:MAX_REMIX_CSS_CHARS]
+    return css.strip()
+
+
+def extract_remix_presets(raw_text: str) -> list[dict[str, Any]]:
+    """Parse and sanitize 1-3 theme remix presets from Gemini's JSON response."""
+    text = (raw_text or "").strip()
+    if not text:
+        raise ValueError("Empty remix response from model")
+
+    fence_match = re.search(r"```(?:json)?[ \t]*\r?\n([\s\S]*?)```", text, re.IGNORECASE)
+    candidate = fence_match.group(1).strip() if fence_match else text
+
+    parsed: Any = None
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError:
+        obj_match = re.search(r"\{[\s\S]*\}", candidate)
+        if not obj_match:
+            raise ValueError("Model did not return valid JSON theme presets") from None
+        parsed = json.loads(obj_match.group(0))
+
+    raw_presets = parsed.get("presets") if isinstance(parsed, dict) else parsed
+    if not isinstance(raw_presets, list) or not raw_presets:
+        raise ValueError("Remix response contained no presets list")
+
+    default_ids = ["a", "b", "c"]
+    presets: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_presets[:3]):
+        if not isinstance(item, dict):
+            continue
+        css = _sanitize_remix_css(item.get("css") or "")
+        if not css:
+            continue
+
+        raw_id = str(item.get("id") or "").strip().lower()
+        preset_id = raw_id if raw_id in ("a", "b", "c") else default_ids[idx]
+        name = str(item.get("name") or f"Preset {preset_id.upper()}").strip()[:48]
+        tagline = str(item.get("tagline") or "").strip()[:140]
+
+        palette: list[str] = []
+        raw_palette = item.get("palette")
+        if isinstance(raw_palette, list):
+            for color in raw_palette[:5]:
+                c = str(color or "").strip()
+                if re.match(r"^#[0-9a-fA-F]{3,8}$", c) or re.match(r"^rgba?\([^)]+\)$", c):
+                    palette.append(c)
+        if not palette:
+            palette = ["#07070B", "#161622", "#D9FF00", "#F6F3EA"]
+
+        google_fonts: list[str] = []
+        raw_fonts = item.get("googleFonts")
+        if isinstance(raw_fonts, list):
+            for font in raw_fonts[:3]:
+                f = re.sub(r"[^a-zA-Z0-9 +\-]", "", str(font or "").strip())
+                if f:
+                    google_fonts.append(f)
+
+        presets.append(
+            {
+                "id": preset_id,
+                "name": name,
+                "tagline": tagline,
+                "palette": palette,
+                "googleFonts": google_fonts,
+                "css": css,
+            }
+        )
+
+    if not presets:
+        raise ValueError("Remix response contained no applicable CSS presets")
+
+    return presets
 
 
 def get_server_api_key() -> str:
@@ -476,6 +600,7 @@ def parse_image_payload(raw_image: Any) -> dict[str, str]:
 load_env_file(BASE_DIR / ".env")
 SYSTEM_PROMPT = build_system_prompt(load_knowledge_base())
 EDIT_SYSTEM_PROMPT = build_edit_system_prompt()
+REMIX_SYSTEM_PROMPT = build_remix_system_prompt()
 
 
 class VoiceBuilderHandler(SimpleHTTPRequestHandler):
@@ -700,9 +825,72 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
                 {"error": f"Gemini API edit request failed ({type(exc).__name__}). Check API key and network."},
             )
 
+    def _handle_remix(self, data: dict[str, Any]) -> None:
+        vibe = str(data.get("vibe") or "").strip()
+        if len(vibe) > MAX_REMIX_VIBE_CHARS:
+            self.send_json(
+                HTTPStatus.BAD_REQUEST,
+                {"error": f"Vibe exceeds {MAX_REMIX_VIBE_CHARS} characters"},
+            )
+            return
+
+        css_context = str(data.get("cssContext") or "").strip()
+        if len(css_context) > MAX_CSS_CONTEXT_CHARS:
+            css_context = css_context[:MAX_CSS_CONTEXT_CHARS]
+
+        raw_pages = data.get("pageNames")
+        page_names = (
+            [str(p).strip()[:64] for p in raw_pages[:12] if isinstance(p, str) and p.strip()]
+            if isinstance(raw_pages, list)
+            else []
+        )
+
+        api_key = self._resolve_api_key(data)
+        if not api_key:
+            self._send_missing_key_error()
+            return
+
+        effective_vibe = (
+            vibe
+            if vibe
+            else "Invent 3 bold, contrasting designer vibes (e.g., sleek dark, crisp editorial light, vibrant modern)."
+        )
+        prompt = (
+            f"Requested style vibe: {effective_vibe}\n"
+            f"Pages in site: {', '.join(page_names) if page_names else 'index.html'}\n\n"
+            f"Existing CSS tokens & stylesheet context:\n{css_context or '(No inline <style> block found; target html, body, headings, sections, cards, buttons, inputs, links.)'}"
+        )
+
+        try:
+            client = get_genai_client(api_key)
+            interaction = client.interactions.create(
+                model=MODEL_ID,
+                input=prompt,
+                system_instruction=REMIX_SYSTEM_PROMPT,
+            )
+            output_text = interaction.output_text or ""
+            presets = extract_remix_presets(output_text)
+            self.send_json(
+                HTTPStatus.OK,
+                {
+                    "presets": presets,
+                    "vibe": vibe or "Surprise Remix",
+                    "model": MODEL_ID,
+                },
+            )
+        except ValueError as exc:
+            print(f"[ERROR] Invalid remix response: {exc!r}", file=sys.stderr)
+            self.send_json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
+        except Exception as exc:  # noqa: BLE001
+            print(f"[ERROR] Gemini API remix request failed: {exc!r}", file=sys.stderr)
+            self.send_json(
+                HTTPStatus.BAD_GATEWAY,
+                {"error": f"Gemini API remix request failed ({type(exc).__name__}). Check API key and network."},
+            )
+
     def do_POST(self) -> None:
         clean_path = unquote(urlsplit(self.path).path)
-        if clean_path not in ("/api/chat", "/api/edit"):
+        if clean_path not in ("/api/chat", "/api/edit", "/api/remix"):
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "Endpoint not found"})
             return
 
@@ -735,6 +923,9 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
 
         if clean_path == "/api/edit":
             self._handle_edit(data)
+            return
+        if clean_path == "/api/remix":
+            self._handle_remix(data)
             return
         self._handle_chat(data)
 
