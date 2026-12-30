@@ -318,11 +318,11 @@
   <!-- =========================================================
        2. VOCAL CANVAS WORKSPACE (FULL-SCREEN PREVIEW)
        ========================================================= -->
-  <section id="vocal-workspace" class="relative w-full min-h-screen h-screen bg-[#07070B] overflow-hidden">
+  <section id="vocal-workspace" class="relative w-full min-h-screen h-screen bg-[#07070B] overflow-hidden flex flex-col">
 
-    <!-- 3. MINIMAL FLOATING TOP BAR -->
+    <!-- 3. TOP BAR (Sits cleanly above preview so generated navbars are never covered) -->
     <header
-      class="absolute top-0 inset-x-0 z-40 h-14 px-2 sm:px-6 flex items-center justify-between gap-2 bg-[#07070B]/40 backdrop-blur-xl border-b border-[#F6F3EA]/10"
+      class="relative shrink-0 z-40 h-14 px-2 sm:px-6 flex items-center justify-between gap-2 bg-[#07070B]/95 backdrop-blur-xl border-b border-[#F6F3EA]/10"
       id="workspaceHeader"
     >
       <!-- Left: Logo + Title + Model Badge + Language Selector -->
@@ -577,7 +577,7 @@
     </header>
 
     <!-- FULL-SCREEN OUTPUT WORKSPACE -->
-    <main id="outputWorkspace" class="relative w-full h-full bg-[#07070B] overflow-hidden">
+    <main id="outputWorkspace" class="relative w-full flex-1 min-h-0 bg-[#07070B] overflow-hidden">
 
       <!-- PREVIEW PANE (100% viewport behind minimal floating chrome) -->
       <section id="previewPane" class="relative w-full h-full" data-viewport="desktop">
@@ -650,7 +650,7 @@
           id="remixPanel"
           hidden
           aria-label="Theme and Style Remix Wheel"
-          class="remix-panel absolute top-16 right-3 sm:right-5 z-30 w-[calc(100%-1.5rem)] max-w-[430px] rounded-2xl bg-[#07070B]/90 backdrop-blur-2xl border border-[#F6F3EA]/15 p-3.5 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
+          class="remix-panel absolute top-3 right-3 sm:right-5 z-30 w-[calc(100%-1.5rem)] max-w-[430px] rounded-2xl bg-[#07070B]/90 backdrop-blur-2xl border border-[#F6F3EA]/15 p-3.5 shadow-[0_18px_50px_rgba(0,0,0,0.65)]"
         >
           <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-[#F6F3EA]/10">
             <div class="flex items-center gap-2 min-w-0">
@@ -755,7 +755,7 @@
           hidden
           role="status"
           aria-live="polite"
-          class="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full bg-[#07070B]/90 backdrop-blur-xl border border-[#D9FF00]/50 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
+          class="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full bg-[#07070B]/90 backdrop-blur-xl border border-[#D9FF00]/50 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
         >
           <span class="h-2 w-2 rounded-full bg-[#D9FF00] shrink-0" aria-hidden="true"></span>
           <span class="font-mono text-[11px] font-medium text-[#F6F3EA] whitespace-nowrap">
@@ -776,7 +776,7 @@
           hidden
           role="status"
           aria-live="polite"
-          class="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full bg-[#07070B]/90 backdrop-blur-xl border border-[#D9FF00]/50 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
+          class="absolute top-3 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full bg-[#07070B]/90 backdrop-blur-xl border border-[#D9FF00]/50 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
         >
           <span class="h-2 w-2 rounded-full bg-[#D9FF00] shrink-0" aria-hidden="true"></span>
           <span class="font-mono text-[11px] font-medium text-[#F6F3EA] whitespace-nowrap">
@@ -794,7 +794,7 @@
         <!-- FULL-SCREEN IFRAME PREVIEW (Single or A/B Split Compare) -->
         <div id="previewStage" class="relative w-full h-full flex">
           <div id="compareOriginalWrap" class="relative hidden h-full w-1/2 border-r border-[#D9FF00]/40">
-            <span class="pointer-events-none absolute top-16 left-3 z-20 rounded-full bg-[#07070B]/85 backdrop-blur-md border border-[#F6F3EA]/20 px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#F6F3EA]">
+            <span class="pointer-events-none absolute top-3 left-3 z-20 rounded-full bg-[#07070B]/85 backdrop-blur-md border border-[#F6F3EA]/20 px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#F6F3EA]">
               ORIGINAL
             </span>
             <iframe
@@ -805,7 +805,7 @@
             ></iframe>
           </div>
           <div id="previewPrimaryWrap" class="relative h-full w-full">
-            <span id="compareActiveBadge" class="pointer-events-none hidden absolute top-16 left-3 z-20 rounded-full bg-[#D9FF00] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#07070B]">
+            <span id="compareActiveBadge" class="pointer-events-none hidden absolute top-3 left-3 z-20 rounded-full bg-[#D9FF00] px-2.5 py-0.5 font-mono text-[10px] font-semibold text-[#07070B]">
               REMIX A
             </span>
             <iframe
