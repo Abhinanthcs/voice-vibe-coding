@@ -367,7 +367,8 @@ select option {
 
 #remixCompareBtn.active,
 #remixStyleBtn.active,
-#reorderBtn.active {
+#reorderBtn.active,
+#textEditBtn.active {
   border-color: rgba(217, 255, 0, 0.75);
   color: #D9FF00;
   background: rgba(217, 255, 0, 0.12);

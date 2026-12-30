@@ -3,9 +3,10 @@ import { buildProjectFiles, exportProjectZip } from "./preview/exporter.js?v=10"
 import {
   applyPatchToHtmlString,
   applyReorderToHtmlString,
+  applyTextEditToHtmlString,
   formatElementLabel,
   injectInspectorIntoHtml
-} from "./preview/elementEditor.js?v=11";
+} from "./preview/elementEditor.js?v=12";
 import {
   applyRemixToAllPages,
   buildGoogleFontsUrl,
@@ -60,6 +61,10 @@ const reorderBtn = document.getElementById("reorderBtn");
 const reorderTooltip = document.getElementById("reorderTooltip");
 const reorderHintBar = document.getElementById("reorderHintBar");
 const exitReorderBtn = document.getElementById("exitReorderBtn");
+const textEditBtn = document.getElementById("textEditBtn");
+const textEditTooltip = document.getElementById("textEditTooltip");
+const textEditHintBar = document.getElementById("textEditHintBar");
+const exitTextEditBtn = document.getElementById("exitTextEditBtn");
 const selectedElementBar = document.getElementById("selectedElementBar");
 const selectedElementLabel = document.getElementById("selectedElementLabel");
 const selectedElementPreview = document.getElementById("selectedElementPreview");
@@ -125,6 +130,7 @@ let voiceBatchTimer = null;
 
 let isInspectMode = false;
 let isReorderMode = false;
+let isTextEditMode = false;
 let selectedElement = null;
 let isPreviewFullscreenFallback = false;
 let pendingImage = null;
@@ -201,6 +207,10 @@ document.addEventListener("keydown", (event) => {
   }
   if (codePane?.classList.contains("open")) {
     setCodeDrawerOpen(false);
+    return;
+  }
+  if (isTextEditMode) {
+    setTextEditMode(false);
     return;
   }
   if (isReorderMode) {
@@ -500,6 +510,9 @@ function setInspectMode(enabled, { announce = true } = {}) {
   if (isInspectMode && isReorderMode) {
     setReorderMode(false, { announce: false });
   }
+  if (isInspectMode && isTextEditMode) {
+    setTextEditMode(false, { announce: false });
+  }
   postToPreview({ type: "vc:set-inspect", enabled: isInspectMode });
   updateElementEditorUi();
   if (announce && hasHtml) {
@@ -520,6 +533,9 @@ function setReorderMode(enabled, { announce = true } = {}) {
   if (isReorderMode) {
     if (isInspectMode || selectedElement) {
       clearElementSelection({ exitInspect: true });
+    }
+    if (isTextEditMode) {
+      setTextEditMode(false, { announce: false });
     }
     if (remixPanel && !remixPanel.hidden) {
       setRemixPanelOpen(false);
@@ -560,6 +576,54 @@ previewFrame?.addEventListener("load", () => {
   if (isReorderMode) {
     postToPreview({ type: "vc:set-reorder", enabled: true });
   }
+  if (isTextEditMode) {
+    postToPreview({ type: "vc:set-text-edit", enabled: true });
+  }
+});
+
+function setTextEditMode(enabled, { announce = true } = {}) {
+  const hasHtml = Boolean(currentState.html && currentState.html.trim());
+  isTextEditMode = Boolean(enabled) && hasHtml;
+  if (isTextEditMode) {
+    if (isInspectMode || selectedElement) {
+      clearElementSelection({ exitInspect: true });
+    }
+    if (isReorderMode) {
+      setReorderMode(false, { announce: false });
+    }
+    if (remixPanel && !remixPanel.hidden) {
+      setRemixPanelOpen(false);
+    }
+  }
+  if (textEditBtn) {
+    textEditBtn.classList.toggle("active", isTextEditMode);
+    textEditBtn.setAttribute("aria-pressed", String(isTextEditMode));
+  }
+  if (textEditTooltip) {
+    textEditTooltip.textContent = isTextEditMode ? "Exit text edit" : "Edit text";
+  }
+  if (textEditHintBar) {
+    textEditHintBar.hidden = !isTextEditMode;
+  }
+  postToPreview({ type: "vc:set-text-edit", enabled: isTextEditMode });
+  if (announce) {
+    setStatus(
+      isTextEditMode
+        ? "Text edit mode — click any heading, button, or paragraph"
+        : isListening
+          ? "Listening…"
+          : "Text edit mode off",
+      isListening ? "listening" : "default"
+    );
+  }
+}
+
+textEditBtn?.addEventListener("click", () => {
+  setTextEditMode(!isTextEditMode);
+});
+
+exitTextEditBtn?.addEventListener("click", () => {
+  setTextEditMode(false);
 });
 
 function clearElementSelection({ exitInspect = false } = {}) {
@@ -611,6 +675,30 @@ window.addEventListener("message", (event) => {
     setStatus(isListening ? "Listening…" : "Exited element edit", isListening ? "listening" : "default");
   } else if (data.type === "vc:reorder-exit") {
     setReorderMode(false);
+  } else if (data.type === "vc:text-edit-exit") {
+    setTextEditMode(false);
+  } else if (data.type === "vc:text-edited" && data.payload) {
+    const nextHtml = applyTextEditToHtmlString(currentState.html, data.payload);
+    if (nextHtml && nextHtml !== currentState.html) {
+      pushHistory(currentState);
+      redoStack.length = 0;
+      const updatedPages = normalizePagesMap(currentState.pages, currentState.html);
+      const activeKey = findPageKey(updatedPages, currentState.activePage) || "index.html";
+      updatedPages[activeKey] = nextHtml;
+      currentState = {
+        ...currentState,
+        html: nextHtml,
+        pages: updatedPages,
+        activePage: activeKey
+      };
+      renderOutput({ preserveIframe: true });
+      const tagLabel = data.payload.tag ? `<${data.payload.tag}>` : "text";
+      logMessage(`Edited text in ${tagLabel}.`);
+      setStatus(
+        isListening ? `Listening… (updated ${tagLabel})` : `Updated ${tagLabel} text · Undo available`,
+        isListening ? "listening" : "default"
+      );
+    }
   } else if (data.type === "vc:reorder-element" && data.payload) {
     const nextHtml = applyReorderToHtmlString(currentState.html, data.payload);
     if (nextHtml && nextHtml !== currentState.html) {
@@ -882,7 +970,11 @@ function renderOutput({ preserveIframe = false } = {}) {
     previewFrame.removeAttribute("srcdoc");
     previewFrame.hidden = true;
     emptyState.hidden = false;
-    if (isReorderMode) {
+    if (isTextEditMode) {
+    setTextEditMode(false);
+    return;
+  }
+  if (isReorderMode) {
     setReorderMode(false);
     return;
   }
@@ -911,8 +1003,12 @@ function renderOutput({ preserveIframe = false } = {}) {
   if (copyCodeBtn) copyCodeBtn.disabled = !hasHtml;
   if (remixStyleBtn) remixStyleBtn.disabled = !hasHtml;
   if (reorderBtn) reorderBtn.disabled = !hasHtml;
+  if (textEditBtn) textEditBtn.disabled = !hasHtml;
   if (!hasHtml && isReorderMode) {
     setReorderMode(false, { announce: false });
+  }
+  if (!hasHtml && isTextEditMode) {
+    setTextEditMode(false, { announce: false });
   }
   if (remixPageSyncBadge) {
     const count = pageKeys.length;
@@ -1037,6 +1133,27 @@ function handleLocalVoiceCommand(rawTranscript) {
       return true;
     }
     setInspectMode(true);
+    return true;
+  }
+  if (
+    normalized === "edit text" ||
+    normalized === "text edit" ||
+    normalized === "text mode" ||
+    normalized === "edit copy"
+  ) {
+    if (!currentState.html || !currentState.html.trim()) {
+      setStatus("Generate a page first to edit text");
+      return true;
+    }
+    setTextEditMode(true);
+    return true;
+  }
+  if (
+    normalized === "done editing text" ||
+    normalized === "exit text edit" ||
+    normalized === "stop editing text"
+  ) {
+    setTextEditMode(false);
     return true;
   }
   if (

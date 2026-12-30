@@ -34,7 +34,7 @@
   />
   <!-- JSZip CDN for multi-page .zip export -->
   <script src="https://cdn.jsdelivr.net/npm/jszip@3/dist/jszip.min.js" defer></script>
-  <link rel="stylesheet" href="canvas/styles.css?v=12" />
+  <link rel="stylesheet" href="canvas/styles.css?v=13" />
 </head>
 <body class="block w-full min-h-screen bg-[#07070B] text-[#F6F3EA] font-sans antialiased selection:bg-[#D9FF00] selection:text-[#07070B] overflow-x-clip overflow-y-auto">
 
@@ -470,6 +470,25 @@
           <span class="tooltip">Remix style</span>
         </div>
 
+        <!-- Inline Text Edit Mode -->
+        <div class="relative group">
+          <button
+            id="textEditBtn"
+            type="button"
+            disabled
+            aria-label="Edit text directly"
+            aria-pressed="false"
+            class="flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-[#F6F3EA]/15 bg-[#07070B]/60 text-[#F6F3EA] transition-all hover:border-[#D9FF00]/50 hover:text-[#D9FF00] disabled:opacity-30 disabled:pointer-events-none focus:outline-none focus-visible:ring-1 focus-visible:ring-[#D9FF00]"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="4 7 4 4 20 4 20 7" />
+              <line x1="9" x2="15" y1="20" y2="20" />
+              <line x1="12" x2="12" y1="4" y2="20" />
+            </svg>
+          </button>
+          <span id="textEditTooltip" class="tooltip">Edit text</span>
+        </div>
+
         <!-- Drag & Rearrange (Reorder Mode) -->
         <div class="relative group">
           <button
@@ -737,6 +756,27 @@
             </button>
           </div>
         </section>
+
+        <!-- Floating Inline Text Edit Hint Pill -->
+        <div
+          id="textEditHintBar"
+          hidden
+          role="status"
+          aria-live="polite"
+          class="absolute top-16 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2.5 rounded-full bg-[#07070B]/90 backdrop-blur-xl border border-[#D9FF00]/50 px-3.5 py-1.5 shadow-[0_8px_28px_rgba(0,0,0,0.55)]"
+        >
+          <span class="h-2 w-2 rounded-full bg-[#D9FF00] shrink-0" aria-hidden="true"></span>
+          <span class="font-mono text-[11px] font-medium text-[#F6F3EA] whitespace-nowrap">
+            Click any text to type directly · Enter saves · Esc exits
+          </span>
+          <button
+            id="exitTextEditBtn"
+            type="button"
+            class="rounded-full bg-[#D9FF00] px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#07070B] transition-opacity hover:opacity-90"
+          >
+            Done
+          </button>
+        </div>
 
         <!-- Floating Reorder Mode Hint Pill -->
         <div
@@ -1048,6 +1088,6 @@
     <ul id="log" class="hidden" aria-label="Activity log"></ul>
   </section>
 
-  <script type="module" src="canvas/js/app.js?v=14"></script>
+  <script type="module" src="canvas/js/app.js?v=15"></script>
 </body>
 </html>

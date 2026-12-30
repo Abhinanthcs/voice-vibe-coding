@@ -121,6 +121,19 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
     outline: 2px solid #D9FF00 !important;
     outline-offset: 2px !important;
   }
+  html.__vc_text_edit_active, html.__vc_text_edit_active * {
+    cursor: text !important;
+  }
+  [data-vc-text-hover="true"] {
+    outline: 1.5px dashed rgba(217, 255, 0, 0.75) !important;
+    outline-offset: 2px !important;
+  }
+  [data-vc-text-editing="true"] {
+    outline: 2px solid #D9FF00 !important;
+    outline-offset: 3px !important;
+    border-radius: 3px !important;
+    box-shadow: 0 0 0 3px rgba(217, 255, 0, 0.16) !important;
+  }
 </style>
 <script ${INSPECTOR_ATTR}="script">
 (function () {
@@ -138,6 +151,11 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   var dragFromIndex = -1;
   var dragTargetIndex = -1;
   var dragMoved = false;
+  var textEditEnabled = false;
+  var textHoveredEl = null;
+  var editingEl = null;
+  var editingOriginalText = "";
+  var editingPath = null;
 
   var hoverBox = document.createElement("div");
   hoverBox.id = "__vc_hover_box";
@@ -512,6 +530,131 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
     }
   }
 
+  var SINGLE_LINE_TEXT_TAGS = {
+    h1: true, h2: true, h3: true, h4: true, h5: true, h6: true,
+    a: true, button: true, span: true, label: true, li: true,
+    td: true, th: true, dt: true, summary: true, strong: true, em: true
+  };
+  var TEXT_BLOCKED_TAGS = {
+    html: true, body: true, head: true, script: true, style: true,
+    meta: true, link: true, svg: true, path: true, img: true,
+    input: true, textarea: true, select: true, option: true,
+    iframe: true, video: true, audio: true, canvas: true
+  };
+
+  function hasDirectTextNode(el) {
+    for (var i = 0; i < el.childNodes.length; i++) {
+      var n = el.childNodes[i];
+      if (n.nodeType === 3 && n.nodeValue && n.nodeValue.trim().length > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function findTextEditableElement(startEl) {
+    var curr = startEl;
+    while (curr && curr !== document.body && curr !== document.documentElement) {
+      if (isInspectorNode(curr)) return null;
+      var tag = (curr.tagName || "").toLowerCase();
+      if (!TEXT_BLOCKED_TAGS[tag] && hasDirectTextNode(curr) && curr.children.length === 0) {
+        return curr;
+      }
+      if (!TEXT_BLOCKED_TAGS[tag] && hasDirectTextNode(curr) && SINGLE_LINE_TEXT_TAGS[tag]) {
+        return curr;
+      }
+      curr = curr.parentElement;
+    }
+    return null;
+  }
+
+  function clearTextHover() {
+    if (textHoveredEl) {
+      textHoveredEl.removeAttribute("data-vc-text-hover");
+      textHoveredEl = null;
+    }
+  }
+
+  function commitTextEdit() {
+    if (!editingEl) return;
+    var el = editingEl;
+    var path = editingPath;
+    var original = editingOriginalText;
+    var nextText = el.textContent;
+    editingEl = null;
+    editingPath = null;
+    editingOriginalText = "";
+    el.removeAttribute("contenteditable");
+    el.removeAttribute("data-vc-text-editing");
+    if (path && nextText !== original) {
+      window.parent.postMessage({
+        type: "vc:text-edited",
+        payload: {
+          path: path,
+          text: nextText,
+          tag: (el.tagName || "").toLowerCase()
+        }
+      }, "*");
+    }
+  }
+
+  function cancelTextEdit() {
+    if (!editingEl) return;
+    var el = editingEl;
+    el.textContent = editingOriginalText;
+    el.removeAttribute("contenteditable");
+    el.removeAttribute("data-vc-text-editing");
+    editingEl = null;
+    editingPath = null;
+    editingOriginalText = "";
+  }
+
+  function startTextEdit(el) {
+    if (!el || el === editingEl) return;
+    if (editingEl) commitTextEdit();
+    var path = getElementPath(el);
+    if (!path) return;
+    clearTextHover();
+    editingEl = el;
+    editingPath = path;
+    editingOriginalText = el.textContent;
+    el.setAttribute("contenteditable", "plaintext-only");
+    if (!el.isContentEditable) {
+      el.setAttribute("contenteditable", "true");
+    }
+    el.setAttribute("data-vc-text-editing", "true");
+    el.focus();
+  }
+
+  function setTextEdit(enabled) {
+    textEditEnabled = Boolean(enabled);
+    document.documentElement.classList.toggle("__vc_text_edit_active", textEditEnabled);
+    if (!textEditEnabled) {
+      if (editingEl) commitTextEdit();
+      clearTextHover();
+    }
+  }
+
+  document.addEventListener("mousemove", function (e) {
+    if (!textEditEnabled || editingEl) return;
+    var candidate = findTextEditableElement(e.target);
+    if (!candidate) {
+      clearTextHover();
+      return;
+    }
+    if (candidate !== textHoveredEl) {
+      clearTextHover();
+      textHoveredEl = candidate;
+      candidate.setAttribute("data-vc-text-hover", "true");
+    }
+  }, true);
+
+  document.addEventListener("blur", function (e) {
+    if (editingEl && e.target === editingEl) {
+      commitTextEdit();
+    }
+  }, true);
+
   function endDragCleanup() {
     if (dragSourceEl) {
       dragSourceEl.classList.remove("__vc_dragging_source");
@@ -698,6 +841,20 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
       e.stopPropagation();
       return;
     }
+    if (textEditEnabled) {
+      if (editingEl && (target === editingEl || editingEl.contains(target))) {
+        return;
+      }
+      var editable = findTextEditableElement(target);
+      if (editable) {
+        e.preventDefault();
+        e.stopPropagation();
+        startTextEdit(editable);
+      } else if (editingEl) {
+        commitTextEdit();
+      }
+      return;
+    }
     if (!inspectEnabled) {
       var link = target.closest ? target.closest("a[href]") : null;
       if (link) {
@@ -731,6 +888,26 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
   }, true);
 
   document.addEventListener("keydown", function (e) {
+    if (textEditEnabled && editingEl) {
+      var tag = (editingEl.tagName || "").toLowerCase();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelTextEdit();
+        return;
+      }
+      if (e.key === "Enter" && !e.shiftKey && SINGLE_LINE_TEXT_TAGS[tag]) {
+        e.preventDefault();
+        e.stopPropagation();
+        editingEl.blur();
+        return;
+      }
+    }
+    if (e.key === "Escape" && textEditEnabled) {
+      setTextEdit(false);
+      window.parent.postMessage({ type: "vc:text-edit-exit" }, "*");
+      return;
+    }
     if (e.key === "Escape" && reorderEnabled) {
       setReorder(false);
       window.parent.postMessage({ type: "vc:reorder-exit" }, "*");
@@ -795,6 +972,8 @@ const INSPECTOR_SCRIPT = String.raw`<style ${INSPECTOR_ATTR}="style">
       setInspect(data.enabled);
     } else if (data.type === "vc:set-reorder") {
       setReorder(data.enabled);
+    } else if (data.type === "vc:set-text-edit") {
+      setTextEdit(data.enabled);
     } else if (data.type === "vc:clear-selection") {
       clearSelection();
     } else if (data.type === "vc:apply-patch") {
@@ -1008,6 +1187,49 @@ export function applyReorderToHtmlString(rawHtml, payload) {
     "__vc_inspect_active",
     "__vc_reorder_active",
     "__vc_reorder_dragging"
+  );
+
+  const serialized = doc.documentElement.outerHTML;
+  return hasDoctype ? `${doctypeMatch}\n${serialized}` : serialized;
+}
+
+/**
+ * Apply an inline text edit to the canonical HTML source string so undo/redo,
+ * code drawer, persistence, and ZIP export stay in sync with zero API calls.
+ *
+ * @param {string} rawHtml
+ * @param {{ path?: number[], text?: string }} payload
+ * @returns {string}
+ */
+export function applyTextEditToHtmlString(rawHtml, payload) {
+  const html = String(rawHtml || "");
+  if (!html.trim() || !payload || !Array.isArray(payload.path) || typeof payload.text !== "string") {
+    return html;
+  }
+
+  const hasDoctype = /^\s*<!doctype\s+html[^>]*>/i.test(html);
+  const doctypeMatch = hasDoctype
+    ? html.match(/^\s*(<!doctype\s+html[^>]*>)/i)?.[1] || "<!DOCTYPE html>"
+    : "";
+
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(html, "text/html");
+  const el = resolveElementInDoc(doc, { path: payload.path });
+  if (!el) return html;
+
+  el.textContent = payload.text;
+
+  doc.querySelectorAll(`[${INSPECTOR_ATTR}]`).forEach((n) => n.remove());
+  doc.querySelectorAll("[data-vc-text-hover], [data-vc-text-editing]").forEach((n) => {
+    n.removeAttribute("data-vc-text-hover");
+    n.removeAttribute("data-vc-text-editing");
+    n.removeAttribute("contenteditable");
+  });
+  doc.documentElement.classList.remove(
+    "__vc_inspect_active",
+    "__vc_reorder_active",
+    "__vc_reorder_dragging",
+    "__vc_text_edit_active"
   );
 
   const serialized = doc.documentElement.outerHTML;
