@@ -384,6 +384,41 @@ html.auth-pending body {
   overflow: hidden !important;
 }
 
+/* Keyboard Shortcuts Cheat Sheet */
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  font-size: 0.8125rem;
+  color: rgba(246, 243, 234, 0.86);
+}
+
+.shortcut-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.shortcut-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.45rem;
+  padding: 0.14rem 0.42rem;
+  border-radius: 0.4rem;
+  border: 1px solid rgba(246, 243, 234, 0.2);
+  background: rgba(246, 243, 234, 0.06);
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+  font-family: "JetBrains Mono", Consolas, monospace;
+  font-size: 10px;
+  font-weight: 600;
+  color: #d9ff00;
+  line-height: 1.2;
+}
+
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
   .ambient-halo,

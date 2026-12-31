@@ -250,6 +250,43 @@ class ServerHttpTests(unittest.TestCase):
                 self.assertIn("<h1>Dream</h1>", body["html"])
             mock_get_client.assert_called_once_with("client-override-key")
 
+    def test_chat_sse_streaming_response(self) -> None:
+        fake_events = [
+            SimpleNamespace(event_type="interaction.created", interaction=SimpleNamespace(id="int-stream-1")),
+            SimpleNamespace(event_type="step.delta", delta=SimpleNamespace(type="text", text="```html\n<!DOCTYPE html><html><body>")),
+            SimpleNamespace(event_type="step.delta", delta=SimpleNamespace(type="text", text="<h1>Live</h1></body></html>\n```")),
+            SimpleNamespace(event_type="interaction.completed", interaction=SimpleNamespace(id="int-stream-1")),
+        ]
+
+        class FakeStreamingClient:
+            def __init__(self) -> None:
+                self.interactions = SimpleNamespace(create=lambda **kwargs: iter(fake_events))
+
+        with patch.object(server, "get_server_api_key", return_value="server-key"), patch.object(
+            server, "get_genai_client", return_value=FakeStreamingClient()
+        ):
+            req = urllib.request.Request(
+                self._url("/api/chat"),
+                data=json.dumps({"message": "Build live page", "stream": True}).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "Accept": "text/event-stream",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertIn("text/event-stream", resp.headers.get("Content-Type", ""))
+                raw_sse = resp.read().decode("utf-8")
+
+        self.assertIn("event: chunk", raw_sse)
+        self.assertIn("event: done", raw_sse)
+        done_block = raw_sse.split("event: done\ndata: ", 1)[1].split("\n\n", 1)[0]
+        done_payload = json.loads(done_block)
+        self.assertEqual(done_payload["interactionId"], "int-stream-1")
+        self.assertIn("<h1>Live</h1>", done_payload["html"])
+        self.assertIn("index.html", done_payload["pages"])
+
     def test_edit_endpoint_returns_targeted_patch(self) -> None:
         fake_interaction = SimpleNamespace(
             id="int-edit-1",

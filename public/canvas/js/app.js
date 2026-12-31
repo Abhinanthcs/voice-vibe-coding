@@ -98,6 +98,10 @@ const attachedImageThumb = document.getElementById("attachedImageThumb");
 const attachedImageName = document.getElementById("attachedImageName");
 const removeImageBtn = document.getElementById("removeImageBtn");
 const dropZoneOverlay = document.getElementById("dropZoneOverlay");
+const streamingBadge = document.getElementById("streamingBadge");
+const shortcutsBtn = document.getElementById("shortcutsBtn");
+const shortcutsModal = document.getElementById("shortcutsModal");
+const closeShortcutsBtn = document.getElementById("closeShortcutsBtn");
 const DEFAULT_INPUT_PLACEHOLDER =
   manualInput?.getAttribute("placeholder") || "Speak or describe a UI… (Enter to build)";
 
@@ -1200,6 +1204,92 @@ async function checkServerHealth() {
   }
 }
 
+const STREAM_PREVIEW_THROTTLE_MS = 450;
+const STREAM_CODE_THROTTLE_MS = 40;
+
+function extractStreamingHtmlPreview(rawText) {
+  const text = String(rawText || "");
+  if (!text) return null;
+
+  const fenceRegex = /```html(?:[ \t]+(?:file=)?([^\r\n`]+))?[ \t]*\r?\n/gi;
+  let lastMatch = null;
+  let match = fenceRegex.exec(text);
+  while (match !== null) {
+    lastMatch = match;
+    match = fenceRegex.exec(text);
+  }
+  if (!lastMatch) return null;
+
+  const pageName = (lastMatch[1] || "index.html").trim().replace(/^["']|["']$/g, "");
+  const startIdx = lastMatch.index + lastMatch[0].length;
+  const remainder = text.slice(startIdx);
+  const closeIdx = remainder.indexOf("```");
+  const code = closeIdx >= 0 ? remainder.slice(0, closeIdx) : remainder;
+  const trimmed = code.trim();
+  if (!trimmed) return null;
+
+  return { pageName: pageName || "index.html", html: trimmed };
+}
+
+async function readSseChatStream(res, { onChunk, onDone }) {
+  const reader = res.body?.getReader?.();
+  if (!reader) {
+    throw new Error("Streaming response body is unavailable in this browser.");
+  }
+
+  const decoder = new TextDecoder("utf-8");
+  let buffer = "";
+  let finalData = null;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let separatorIdx = buffer.indexOf("\n\n");
+    while (separatorIdx !== -1) {
+      const rawEvent = buffer.slice(0, separatorIdx);
+      buffer = buffer.slice(separatorIdx + 2);
+
+      let eventName = "message";
+      const dataLines = [];
+      for (const line of rawEvent.split(/\r?\n/)) {
+        if (line.startsWith("event:")) {
+          eventName = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          dataLines.push(line.slice(5).trim());
+        }
+      }
+
+      if (dataLines.length > 0) {
+        const rawPayload = dataLines.join("\n");
+        let payload = null;
+        try {
+          payload = JSON.parse(rawPayload);
+        } catch {
+          payload = null;
+        }
+
+        if (eventName === "chunk" && payload?.text) {
+          onChunk?.(String(payload.text));
+        } else if (eventName === "done" && payload) {
+          finalData = payload;
+          onDone?.(payload);
+        } else if (eventName === "error") {
+          throw new Error(payload?.error || "Streaming error occurred.");
+        }
+      }
+
+      separatorIdx = buffer.indexOf("\n\n");
+    }
+  }
+
+  if (!finalData) {
+    throw new Error("Stream ended before completion.");
+  }
+  return finalData;
+}
+
 async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image = null } = {}) {
   const message = String(rawText || "").trim();
   const attachedImage = image && image.data ? image : null;
@@ -1214,11 +1304,12 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image 
 
   activeAbortController = new AbortController();
   setGeneratingState(true);
+  if (streamingBadge) streamingBadge.hidden = false;
   const statusLabel = attachedImage
     ? message
       ? `Rebuilding from image: "${message}"…`
       : "Rebuilding webpage from attached image…"
-    : `Building: "${message}"…`;
+    : `Streaming: "${message}"…`;
   setStatus(statusLabel, "default", { persist: true });
   logMessage(
     attachedImage
@@ -1226,8 +1317,57 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image 
       : `Prompt: "${message}"`
   );
 
+  let streamedText = "";
+  let lastCodeUpdateAt = 0;
+  let lastPreviewUpdateAt = 0;
+  let lastPreviewLength = 0;
+  let showedLivePreview = false;
+
+  const flushStreamedUi = (force = false) => {
+    const now = performance.now();
+    const partial = extractStreamingHtmlPreview(streamedText);
+
+    if (force || now - lastCodeUpdateAt >= STREAM_CODE_THROTTLE_MS) {
+      lastCodeUpdateAt = now;
+      if (outputCode) {
+        outputCode.textContent = partial ? partial.html : streamedText;
+      }
+      if (activeFileLabel && partial?.pageName) {
+        activeFileLabel.textContent = partial.pageName;
+      }
+      if (codePane?.classList.contains("open") && outputCode?.parentElement) {
+        outputCode.parentElement.scrollTop = outputCode.parentElement.scrollHeight;
+      }
+    }
+
+    if (
+      partial &&
+      partial.html.length >= 160 &&
+      (force ||
+        (now - lastPreviewUpdateAt >= STREAM_PREVIEW_THROTTLE_MS &&
+          partial.html.length - lastPreviewLength >= 120))
+    ) {
+      lastPreviewUpdateAt = now;
+      lastPreviewLength = partial.html.length;
+      if (!showedLivePreview) {
+        showedLivePreview = true;
+        previewFrame.hidden = false;
+        emptyState.hidden = true;
+        if (previewLoading) previewLoading.hidden = true;
+      }
+      // Progressive live render without inspector overhead while streaming.
+      const safeProgressiveHtml = /<\/body>/i.test(partial.html)
+        ? partial.html
+        : `${partial.html}\n</body></html>`;
+      previewFrame.srcdoc = safeProgressiveHtml;
+    }
+  };
+
   try {
-    const headers = { "Content-Type": "application/json" };
+    const headers = {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream, application/json"
+    };
     const clientKey = getClientApiKey();
     if (clientKey) {
       headers["X-Gemini-Api-Key"] = clientKey;
@@ -1235,6 +1375,7 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image 
 
     const payload = {
       message,
+      stream: true,
       previousInteractionId: currentState.interactionId
     };
     if (attachedImage) {
@@ -1251,9 +1392,24 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image 
       body: JSON.stringify(payload)
     });
 
-    const data = await res.json().catch(() => ({}));
+    const contentType = String(res.headers.get("Content-Type") || "").toLowerCase();
+    let data;
+
     if (!res.ok) {
-      throw new Error(data.error || `Request failed (${res.status})`);
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error || `Request failed (${res.status})`);
+    }
+
+    if (contentType.includes("text/event-stream")) {
+      data = await readSseChatStream(res, {
+        onChunk: (piece) => {
+          streamedText += piece;
+          flushStreamedUi(false);
+        }
+      });
+      flushStreamedUi(true);
+    } else {
+      data = await res.json().catch(() => ({}));
     }
 
     pushHistory(currentState);
@@ -1331,6 +1487,7 @@ async function sendPromptToGemini(rawText, { clearInputOnSuccess = false, image 
       logMessage(msg, true);
     }
   } finally {
+    if (streamingBadge) streamingBadge.hidden = true;
     activeAbortController = null;
     setGeneratingState(false);
   }
@@ -1998,6 +2155,126 @@ remixResetBtn?.addEventListener("click", () => {
 
 remixKeepBtn?.addEventListener("click", () => {
   saveActiveRemix();
+});
+
+/* =========================================================
+   5C. KEYBOARD SHORTCUTS & CHEAT SHEET MODAL
+   ========================================================= */
+function isTypingInField(target) {
+  if (!target || !(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return (
+    tag === "INPUT" ||
+    tag === "TEXTAREA" ||
+    tag === "SELECT" ||
+    target.isContentEditable
+  );
+}
+
+function setShortcutsModalOpen(open) {
+  if (!shortcutsModal) return;
+  const shouldOpen = Boolean(open);
+  shortcutsModal.hidden = !shouldOpen;
+  shortcutsBtn?.setAttribute("aria-expanded", String(shouldOpen));
+}
+
+shortcutsBtn?.addEventListener("click", () => {
+  setShortcutsModalOpen(Boolean(shortcutsModal?.hidden));
+});
+
+closeShortcutsBtn?.addEventListener("click", () => {
+  setShortcutsModalOpen(false);
+});
+
+shortcutsModal?.addEventListener("click", (event) => {
+  if (event.target === shortcutsModal) {
+    setShortcutsModalOpen(false);
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  const key = String(event.key || "").toLowerCase();
+  const hasModifier = event.ctrlKey || event.metaKey;
+
+  if (key === "escape" && shortcutsModal && !shortcutsModal.hidden) {
+    event.preventDefault();
+    setShortcutsModalOpen(false);
+    return;
+  }
+
+  if (isTypingInField(event.target)) {
+    return;
+  }
+
+  // Undo / Redo: Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y
+  if (hasModifier && !event.altKey) {
+    if (key === "z" && event.shiftKey) {
+      event.preventDefault();
+      performRedo();
+      return;
+    }
+    if (key === "z" && !event.shiftKey) {
+      event.preventDefault();
+      performUndo();
+      return;
+    }
+    if (key === "y" && !event.shiftKey) {
+      event.preventDefault();
+      performRedo();
+      return;
+    }
+    return;
+  }
+
+  if (event.altKey) return;
+
+  // ? toggles shortcuts cheat sheet
+  if (event.key === "?") {
+    event.preventDefault();
+    setShortcutsModalOpen(Boolean(shortcutsModal?.hidden));
+    return;
+  }
+
+  const hasHtml = Boolean(currentState.html && currentState.html.trim());
+
+  // I: Toggle inspect / select element
+  if (key === "i") {
+    if (!hasHtml) return;
+    event.preventDefault();
+    setInspectMode(!isInspectMode);
+    return;
+  }
+
+  // R: Toggle Style Remix Wheel
+  if (key === "r") {
+    if (!hasHtml) return;
+    event.preventDefault();
+    setRemixPanelOpen(Boolean(remixPanel?.hidden));
+    return;
+  }
+
+  // F: Toggle Full-screen preview
+  if (key === "f") {
+    if (!hasHtml) return;
+    event.preventDefault();
+    if (isPreviewFullscreen()) {
+      exitPreviewFullscreen();
+    } else {
+      enterPreviewFullscreen();
+    }
+    return;
+  }
+
+  // M: Toggle Microphone
+  if (key === "m") {
+    if (!speech) return;
+    event.preventDefault();
+    if (isListening) {
+      speech.stop();
+    } else {
+      speech.start();
+    }
+  }
 });
 
 // Initialize

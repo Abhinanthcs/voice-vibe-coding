@@ -684,6 +684,91 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
             },
         )
 
+    def _send_sse_event(self, event_name: str, payload: dict[str, Any]) -> None:
+        """Write and flush a single Server-Sent Event frame."""
+        data_line = json.dumps(payload, ensure_ascii=False)
+        frame = f"event: {event_name}\ndata: {data_line}\n\n".encode("utf-8")
+        self.wfile.write(frame)
+        self.wfile.flush()
+
+    def _stream_chat(self, client: Any, request_kwargs: dict[str, Any], previous_interaction_id: str | None) -> None:
+        """Stream Gemini Interactions text deltas as Server-Sent Events."""
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store, no-transform")
+        self.send_header("Connection", "close")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+
+        chunks: list[str] = []
+        interaction_id: str | None = previous_interaction_id
+        stream_kwargs = {**request_kwargs, "stream": True}
+
+        try:
+            stream = client.interactions.create(**stream_kwargs)
+            for event in stream:
+                event_type = getattr(event, "event_type", None) or (
+                    event.get("event_type") if isinstance(event, dict) else None
+                )
+                if event_type in ("interaction.created", "interaction.completed"):
+                    interaction_obj = getattr(event, "interaction", None) or (
+                        event.get("interaction") if isinstance(event, dict) else None
+                    )
+                    if interaction_obj is not None:
+                        ev_id = getattr(interaction_obj, "id", None) or (
+                            interaction_obj.get("id") if isinstance(interaction_obj, dict) else None
+                        )
+                        if isinstance(ev_id, str) and ev_id.strip():
+                            interaction_id = ev_id.strip()
+                elif event_type == "step.delta":
+                    delta = getattr(event, "delta", None) or (
+                        event.get("delta") if isinstance(event, dict) else None
+                    )
+                    if delta is None:
+                        continue
+                    delta_type = getattr(delta, "type", None) or (
+                        delta.get("type") if isinstance(delta, dict) else None
+                    )
+                    if delta_type == "text":
+                        text_piece = getattr(delta, "text", None)
+                        if text_piece is None and isinstance(delta, dict):
+                            text_piece = delta.get("text")
+                        if text_piece:
+                            piece_str = str(text_piece)
+                            chunks.append(piece_str)
+                            self._send_sse_event("chunk", {"text": piece_str})
+
+            output_text = "".join(chunks)
+            pages = extract_pages(output_text)
+            html = pages.get("index.html") or next(iter(pages.values()), "")
+            self._send_sse_event(
+                "done",
+                {
+                    "output": output_text,
+                    "html": html,
+                    "pages": pages,
+                    "interactionId": interaction_id,
+                    "model": MODEL_ID,
+                },
+            )
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # Client cancelled/closed the SSE stream cleanly.
+            return
+        except Exception as exc:  # noqa: BLE001
+            print(f"[ERROR] Gemini API streaming request failed: {exc!r}", file=sys.stderr)
+            try:
+                self._send_sse_event(
+                    "error",
+                    {
+                        "error": (
+                            f"Gemini API streaming failed ({type(exc).__name__}). "
+                            "Check API key and network."
+                        )
+                    },
+                )
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return
+
     def _handle_chat(self, data: dict[str, Any]) -> None:
         message = str(data.get("message") or "").strip()
         raw_image = data.get("image")
@@ -721,6 +806,9 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
             raw_prev_id.strip() if isinstance(raw_prev_id, str) and raw_prev_id.strip() else None
         )
 
+        accept_header = str(self.headers.get("Accept") or "").lower()
+        wants_stream = bool(data.get("stream")) or "text/event-stream" in accept_header
+
         api_key = self._resolve_api_key(data)
         if not api_key:
             self._send_missing_key_error()
@@ -735,6 +823,10 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
             }
             if previous_interaction_id:
                 request_kwargs["previous_interaction_id"] = previous_interaction_id
+
+            if wants_stream:
+                self._stream_chat(client, request_kwargs, previous_interaction_id)
+                return
 
             interaction = client.interactions.create(**request_kwargs)
             output_text = interaction.output_text or ""
