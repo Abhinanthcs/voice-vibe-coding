@@ -47,10 +47,17 @@ export function buildShareUrl(shareId) {
   return `${window.location.origin}/s/${encodeURIComponent(shareId)}`;
 }
 
+export function decodeHtmlEntities(value) {
+  if (!value || !String(value).includes("&")) return String(value || "");
+  const textarea = document.createElement("textarea");
+  textarea.innerHTML = String(value);
+  return textarea.value;
+}
+
 export function extractHtmlTitle(html, fallback = "Untitled Snapshot") {
   const match = String(html || "").match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   if (!match) return fallback;
-  const cleaned = match[1].replace(/\s+/g, " ").trim();
+  const cleaned = decodeHtmlEntities(match[1]).replace(/\s+/g, " ").trim();
   return cleaned ? cleaned.slice(0, 120) : fallback;
 }
 

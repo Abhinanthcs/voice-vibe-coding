@@ -1,4 +1,4 @@
-import { fetchSnapshot } from "./shareService.js?v=2";
+import { decodeHtmlEntities, fetchSnapshot } from "./shareService.js?v=3";
 
 const snapshotTitleEl = document.getElementById("snapshotTitle");
 const snapshotMetaEl = document.getElementById("snapshotMeta");
@@ -179,9 +179,10 @@ async function init() {
       return;
     }
 
-    currentSnapshot = snapshot;
-    document.title = `${snapshot.title} — Vocal Canvas Snapshot`;
-    if (snapshotTitleEl) snapshotTitleEl.textContent = snapshot.title;
+    const displayTitle = decodeHtmlEntities(snapshot.title);
+    currentSnapshot = { ...snapshot, title: displayTitle };
+    document.title = `${displayTitle} — Vocal Canvas Snapshot`;
+    if (snapshotTitleEl) snapshotTitleEl.textContent = displayTitle;
 
     const metaParts = [];
     metaParts.push(`${snapshot.pageNames.length} ${snapshot.pageNames.length === 1 ? "page" : "pages"}`);
