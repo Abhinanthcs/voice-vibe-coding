@@ -1,4 +1,4 @@
-import { fetchSnapshot } from "./shareService.js?v=1";
+import { fetchSnapshot } from "./shareService.js?v=2";
 
 const snapshotTitleEl = document.getElementById("snapshotTitle");
 const snapshotMetaEl = document.getElementById("snapshotMeta");

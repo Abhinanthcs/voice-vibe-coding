@@ -18,7 +18,7 @@ import {
   extractHtmlTitle,
   listMySnapshots,
   publishSnapshot
-} from "./shareService.js?v=1";
+} from "./shareService.js?v=2";
 
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");

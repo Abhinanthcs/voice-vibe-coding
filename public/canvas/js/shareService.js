@@ -1,6 +1,7 @@
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
+  initializeFirestore,
   getFirestore,
   collection,
   doc,
@@ -22,7 +23,14 @@ const SHARE_ID_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+let db;
+try {
+  db = initializeFirestore(app, {
+    experimentalAutoDetectLongPolling: true
+  });
+} catch {
+  db = getFirestore(app);
+}
 const textEncoder = new TextEncoder();
 
 export function generateShareId(length = 12) {
@@ -78,16 +86,21 @@ function normalizePageName(rawName) {
 
 function formatFirestoreError(err) {
   const code = err?.code || "";
+  const rawMessage = err instanceof Error ? err.message : String(err);
   if (code === "permission-denied") {
-    return "Permission denied by Firestore rules. Deploy firestore.rules to your Firebase project and make sure you're signed in.";
+    return "Permission denied by Firestore rules. Publish firestore.rules in Firebase Console and make sure you're signed in.";
   }
   if (code === "failed-precondition" || code === "not-found") {
     return "Cloud Firestore is not initialized yet for this Firebase project. Enable Firestore in Firebase Console first.";
   }
   if (code === "unavailable") {
-    return "Firestore is temporarily unreachable. Check your connection and try again.";
+    const isOfflineMsg = /offline/i.test(rawMessage);
+    if (isOfflineMsg) {
+      return "Could not reach Cloud Firestore (client appears offline). Make sure Firestore Database is created in Firebase Console for project \"voice-vibe-coding\" and that ad blockers/firewalls aren't blocking firestore.googleapis.com.";
+    }
+    return `Firestore is temporarily unreachable (${rawMessage}). Check your connection, ad blocker, or Firebase Console.`;
   }
-  return err instanceof Error ? err.message : String(err);
+  return rawMessage;
 }
 
 /**
