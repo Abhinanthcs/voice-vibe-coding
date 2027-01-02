@@ -1,0 +1,210 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the Voice Website Builder read-only share snapshot feature:
+//
+// Collection: shares
+// Document ID: {shareId} (8-32 chars, matching ^[A-Za-z0-9_-]{8,32}$)
+// Fields:
+//   - id: string (required, immutable, must equal shareId, 8-32 chars [A-Za-z0-9_-])
+//   - title: string (required, immutable, 1..120 chars)
+//   - ownerUid: string (required, immutable, must equal request.auth.uid on create)
+//   - ownerEmail: string | null (optional, immutable, up to 254 chars or null/empty)
+//   - pageNames: list (required, immutable, 1..25 items, non-empty string entries up to 80 chars)
+//   - activePage: string (required, immutable, 1..80 chars)
+//   - totalBytes: int (required, immutable, > 0 and <= 10000000)
+//   - createdAt: timestamp (required, immutable, must equal request.time on create)
+//
+// Subcollection: shares/{shareId}/pages
+// Document ID: {pageKey}
+// Fields:
+//   - name: string (required, immutable, 1..80 chars, e.g. 'index.html')
+//   - html: string (required, immutable, 1..950000 chars)
+//   - bytes: int (required, immutable, > 0 and <= 950000)
+//   - order: int (required, immutable, >= 0 and < 25)
+//
+// Access note:
+//   - Snapshots are explicitly requested to be publicly readable by URL
+//     (get on shares/{shareId}; read on shares/{shareId}/pages/{pageKey}).
+//   - Listing shares is restricted to the signed-in owner querying their own docs.
+//   - All documents are immutable (no updates allowed).
+//   - Default deny for all other collections and paths.
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user matches the given UID
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Validate required fields exist on the given map
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate no extraneous fields exist on the given map
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate shareId format: 8-32 chars, alphanumeric, hyphen, or underscore
+    function isValidShareId(shareId) {
+      return shareId is string &&
+        shareId.matches('^[A-Za-z0-9_-]{8,32}$');
+    }
+
+    // Validate optional ownerEmail (absent, null, empty string, or <= 254 chars)
+    function isValidOwnerEmail(data) {
+      return !('ownerEmail' in data) ||
+        data.ownerEmail == null ||
+        (data.ownerEmail is string && data.ownerEmail.size() <= 254);
+    }
+
+    // Validate pageNames list (1..25 items; first item non-empty string <= 80 chars)
+    function isValidPageNames(pageNames) {
+      return pageNames is list &&
+        pageNames.size() >= 1 &&
+        pageNames.size() <= 25 &&
+        pageNames[0] is string &&
+        pageNames[0].size() >= 1 &&
+        pageNames[0].size() <= 80;
+    }
+
+    // Check parent share ownership after a write/batch completes
+    function isParentOwnerAfter(shareId) {
+      return isAuthenticated() &&
+        existsAfter(/databases/$(database)/documents/shares/$(shareId)) &&
+        getAfter(/databases/$(database)/documents/shares/$(shareId)).data.ownerUid == request.auth.uid;
+    }
+
+    // Check existing parent share ownership
+    function isParentOwner(shareId) {
+      return isAuthenticated() &&
+        exists(/databases/$(database)/documents/shares/$(shareId)) &&
+        get(/databases/$(database)/documents/shares/$(shareId)).data.ownerUid == request.auth.uid;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidShare(shareId, data) {
+      return isValidShareId(shareId) &&
+        hasRequiredFields(data, [
+          'id',
+          'title',
+          'ownerUid',
+          'pageNames',
+          'activePage',
+          'totalBytes',
+          'createdAt'
+        ]) &&
+        hasOnlyAllowedFields(data, [
+          'id',
+          'title',
+          'ownerUid',
+          'ownerEmail',
+          'pageNames',
+          'activePage',
+          'totalBytes',
+          'createdAt'
+        ]) &&
+        data.id is string &&
+        data.id == shareId &&
+        data.title is string &&
+        data.title.size() >= 1 &&
+        data.title.size() <= 120 &&
+        data.ownerUid is string &&
+        data.ownerUid == request.auth.uid &&
+        isValidOwnerEmail(data) &&
+        isValidPageNames(data.pageNames) &&
+        data.activePage is string &&
+        data.activePage.size() >= 1 &&
+        data.activePage.size() <= 80 &&
+        data.activePage in data.pageNames &&
+        data.totalBytes is int &&
+        data.totalBytes > 0 &&
+        data.totalBytes <= 10000000 &&
+        data.createdAt is timestamp &&
+        data.createdAt == request.time;
+    }
+
+    function isValidSharePage(data) {
+      return hasRequiredFields(data, ['name', 'html', 'bytes', 'order']) &&
+        hasOnlyAllowedFields(data, ['name', 'html', 'bytes', 'order']) &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 80 &&
+        data.html is string &&
+        data.html.size() >= 1 &&
+        data.html.size() <= 950000 &&
+        data.bytes is int &&
+        data.bytes > 0 &&
+        data.bytes <= 950000 &&
+        data.order is int &&
+        data.order >= 0 &&
+        data.order < 25;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /shares/{shareId} {
+      // Anyone with the unguessable share URL can view the snapshot metadata
+      allow get: if true;
+
+      // Only the signed-in owner can list their own snapshots
+      // (client query must filter with where('ownerUid', '==', auth.currentUser.uid))
+      allow list: if isAuthenticated() &&
+        resource.data.ownerUid == request.auth.uid;
+
+      // Only a signed-in user can create a snapshot owned by themselves
+      allow create: if isAuthenticated() &&
+        isValidShare(shareId, request.resource.data);
+
+      // Snapshots are immutable
+      allow update: if false;
+
+      // Only the snapshot owner can delete it
+      allow delete: if isOwner(resource.data.ownerUid);
+
+      match /pages/{pageKey} {
+        // Anyone viewing a known snapshot URL can fetch all its pages
+        allow read: if true;
+
+        // Signed-in owner of the parent share can create pages
+        // (uses getAfter/existsAfter so batched parent + pages creation succeeds atomically)
+        allow create: if isParentOwnerAfter(shareId) &&
+          isValidSharePage(request.resource.data);
+
+        // Snapshot pages are immutable
+        allow update: if false;
+
+        // Only the owner of the parent share can delete its pages
+        allow delete: if isParentOwner(shareId);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

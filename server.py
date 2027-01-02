@@ -37,8 +37,9 @@ DEFAULT_IMAGE_PROMPT = (
     "sections, typography, spacing, and visual style closely, while turning rough sketch "
     "elements into polished production-ready UI components."
 )
-ALLOWED_STATIC_ROOT_FILES = {"/", "/index.html", "/login.html"}
+ALLOWED_STATIC_ROOT_FILES = {"/", "/index.html", "/login.html", "/share.html"}
 ALLOWED_STATIC_PREFIX = "/canvas/"
+SHARE_ROUTE_PATTERN = re.compile(r"^/s/[A-Za-z0-9_-]{4,64}/?$")
 
 _CLIENT_CACHE: OrderedDict[str, genai.Client] = OrderedDict()
 _CLIENT_CACHE_LOCK = threading.Lock()
@@ -329,9 +330,9 @@ def get_genai_client(api_key: str) -> genai.Client:
 
 
 def is_allowed_static_path(url_path: str) -> bool:
-    """Restrict static serving to index.html and non-hidden files under /canvas/."""
+    """Restrict static serving to root pages, /s/<id> share view, and /canvas/ assets."""
     clean = unquote(urlsplit(url_path).path)
-    if clean in ALLOWED_STATIC_ROOT_FILES:
+    if clean in ALLOWED_STATIC_ROOT_FILES or SHARE_ROUTE_PATTERN.match(clean):
         return True
     if not clean.startswith(ALLOWED_STATIC_PREFIX):
         return False
@@ -646,6 +647,8 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
         if not is_allowed_static_path(self.path):
             self.send_error(HTTPStatus.FORBIDDEN, "Access denied")
             return
+        if SHARE_ROUTE_PATTERN.match(clean_path):
+            self.path = "/share.html"
         super().do_HEAD()
 
     def do_GET(self) -> None:
@@ -663,6 +666,8 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
         if not is_allowed_static_path(self.path):
             self.send_json(HTTPStatus.FORBIDDEN, {"error": "Access denied"})
             return
+        if SHARE_ROUTE_PATTERN.match(clean_path):
+            self.path = "/share.html"
         super().do_GET()
 
     def _resolve_api_key(self, data: dict[str, Any]) -> str:
@@ -1020,10 +1025,6 @@ class VoiceBuilderHandler(SimpleHTTPRequestHandler):
             self._handle_remix(data)
             return
         self._handle_chat(data)
-
-
-# Exported top-level handler for Vercel's Python runtime.
-handler = VoiceBuilderHandler
 
 
 def main() -> None:

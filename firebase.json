@@ -1,4 +1,7 @@
 {
+  "firestore": {
+    "rules": "firestore.rules"
+  },
   "hosting": {
     "public": "public",
     "ignore": [
@@ -13,6 +16,10 @@
           "serviceId": "voice-web-api",
           "region": "asia-south1"
         }
+      },
+      {
+        "source": "/s/**",
+        "destination": "/share.html"
       }
     ]
   }

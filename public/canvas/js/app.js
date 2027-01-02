@@ -13,6 +13,12 @@ import {
   detectRemixVoiceCommand,
   extractCssContext
 } from "./preview/styleRemix.js?v=1";
+import {
+  deleteSnapshot,
+  extractHtmlTitle,
+  listMySnapshots,
+  publishSnapshot
+} from "./shareService.js?v=1";
 
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");
@@ -26,6 +32,20 @@ const redoBtn = document.getElementById("redoBtn");
 const clearBtn = document.getElementById("clearBtn");
 const clearTooltip = document.getElementById("clearTooltip");
 const exportBtn = document.getElementById("exportBtn");
+const shareBtn = document.getElementById("shareBtn");
+const shareModal = document.getElementById("shareModal");
+const closeShareBtn = document.getElementById("closeShareBtn");
+const shareTitleInput = document.getElementById("shareTitleInput");
+const sharePagesSummary = document.getElementById("sharePagesSummary");
+const publishSnapshotBtn = document.getElementById("publishSnapshotBtn");
+const publishSnapshotLabel = document.getElementById("publishSnapshotLabel");
+const shareErrorMsg = document.getElementById("shareErrorMsg");
+const shareResultBox = document.getElementById("shareResultBox");
+const shareUrlOutput = document.getElementById("shareUrlOutput");
+const shareOpenLink = document.getElementById("shareOpenLink");
+const copyShareUrlBtn = document.getElementById("copyShareUrlBtn");
+const refreshSharesBtn = document.getElementById("refreshSharesBtn");
+const mySharesList = document.getElementById("mySharesList");
 const langSelect = document.getElementById("langSelect");
 const apiKeyInput = document.getElementById("apiKeyInput");
 const keyStatusEl = document.getElementById("keyStatus");
@@ -974,6 +994,7 @@ function renderOutput({ preserveIframe = false } = {}) {
   undoBtn.disabled = history.length === 0;
   redoBtn.disabled = redoStack.length === 0;
   exportBtn.disabled = !hasHtml;
+  if (shareBtn) shareBtn.disabled = !hasHtml;
   if (copyCodeBtn) copyCodeBtn.disabled = !hasHtml;
   if (remixStyleBtn) remixStyleBtn.disabled = !hasHtml;
   if (reorderBtn) reorderBtn.disabled = !hasHtml;
@@ -2178,6 +2199,228 @@ function setShortcutsModalOpen(open) {
   shortcutsBtn?.setAttribute("aria-expanded", String(shouldOpen));
 }
 
+function showShareError(message) {
+  if (!shareErrorMsg) return;
+  if (!message) {
+    shareErrorMsg.hidden = true;
+    shareErrorMsg.textContent = "";
+    return;
+  }
+  shareErrorMsg.hidden = false;
+  shareErrorMsg.textContent = message;
+}
+
+function formatShareDate(date) {
+  if (!date) return "";
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: "short",
+      day: "numeric"
+    }).format(date);
+  } catch {
+    return "";
+  }
+}
+
+function renderMyShares(items) {
+  if (!mySharesList) return;
+  mySharesList.innerHTML = "";
+  if (!items || items.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "font-mono text-[11px] text-[#F6F3EA]/40 py-2";
+    empty.textContent = "No snapshots published yet.";
+    mySharesList.appendChild(empty);
+    return;
+  }
+
+  for (const item of items) {
+    const row = document.createElement("div");
+    row.className =
+      "flex items-center justify-between gap-2 rounded-xl bg-[#07070B]/70 border border-[#F6F3EA]/10 px-3 py-2";
+
+    const info = document.createElement("div");
+    info.className = "min-w-0";
+
+    const titleEl = document.createElement("p");
+    titleEl.className = "text-xs font-medium text-[#F6F3EA] truncate";
+    titleEl.textContent = item.title;
+
+    const metaEl = document.createElement("p");
+    metaEl.className = "font-mono text-[10px] text-[#F6F3EA]/45 truncate";
+    const pageCount = Array.isArray(item.pageNames) ? item.pageNames.length : 1;
+    const dateStr = formatShareDate(item.createdAt);
+    metaEl.textContent = `${pageCount} ${pageCount === 1 ? "page" : "pages"}${dateStr ? ` • ${dateStr}` : ""} • /s/${item.id}`;
+
+    info.appendChild(titleEl);
+    info.appendChild(metaEl);
+
+    const actions = document.createElement("div");
+    actions.className = "shrink-0 flex items-center gap-1";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.textContent = "Copy";
+    copyBtn.className =
+      "rounded-md border border-[#F6F3EA]/15 px-2 py-1 font-mono text-[10px] text-[#F6F3EA]/75 hover:border-[#D9FF00]/50 hover:text-[#D9FF00] transition-colors";
+    copyBtn.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(item.url);
+        copyBtn.textContent = "Copied";
+        window.setTimeout(() => {
+          copyBtn.textContent = "Copy";
+        }, 1500);
+      } catch {
+        window.prompt("Copy share link:", item.url);
+      }
+    });
+
+    const openLink = document.createElement("a");
+    openLink.href = item.url;
+    openLink.target = "_blank";
+    openLink.rel = "noopener noreferrer";
+    openLink.textContent = "Open";
+    openLink.className =
+      "rounded-md border border-[#F6F3EA]/15 px-2 py-1 font-mono text-[10px] text-[#F6F3EA]/75 hover:border-[#D9FF00]/50 hover:text-[#D9FF00] transition-colors";
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.textContent = "Delete";
+    delBtn.className =
+      "rounded-md border border-[#F6F3EA]/15 px-2 py-1 font-mono text-[10px] text-[#F6F3EA]/55 hover:border-[#FF3B30]/50 hover:text-[#FF8A80] transition-colors";
+    delBtn.addEventListener("click", async () => {
+      delBtn.disabled = true;
+      delBtn.textContent = "…";
+      showShareError("");
+      try {
+        await deleteSnapshot(item.id);
+        if (shareUrlOutput && shareUrlOutput.value === item.url && shareResultBox) {
+          shareResultBox.hidden = true;
+        }
+        await refreshMySharesList();
+        setStatus("Share link deleted");
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        showShareError(msg);
+        delBtn.disabled = false;
+        delBtn.textContent = "Delete";
+      }
+    });
+
+    actions.appendChild(copyBtn);
+    actions.appendChild(openLink);
+    actions.appendChild(delBtn);
+
+    row.appendChild(info);
+    row.appendChild(actions);
+    mySharesList.appendChild(row);
+  }
+}
+
+async function refreshMySharesList() {
+  if (!mySharesList) return;
+  try {
+    const items = await listMySnapshots();
+    renderMyShares(items);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    mySharesList.innerHTML = "";
+    const note = document.createElement("p");
+    note.className = "font-mono text-[11px] text-[#FF8A80]/90 py-1";
+    note.textContent = msg;
+    mySharesList.appendChild(note);
+  }
+}
+
+function setShareModalOpen(open) {
+  if (!shareModal) return;
+  const shouldOpen = Boolean(open);
+  shareModal.hidden = !shouldOpen;
+  shareBtn?.setAttribute("aria-expanded", String(shouldOpen));
+
+  if (shouldOpen) {
+    showShareError("");
+    const pages = normalizePagesMap(currentState.pages, currentState.html);
+    const pageKeys = Object.keys(pages);
+    const activeHtml = pages[activeFilePath] || pages[pageKeys[0]] || "";
+    if (shareTitleInput && !shareTitleInput.value.trim()) {
+      shareTitleInput.value = extractHtmlTitle(activeHtml, "Untitled Snapshot");
+    }
+    if (sharePagesSummary) {
+      sharePagesSummary.textContent =
+        pageKeys.length > 0
+          ? `Publishes ${pageKeys.length} ${pageKeys.length === 1 ? "page" : "pages"} (${pageKeys.slice(0, 3).join(", ")}${pageKeys.length > 3 ? "…" : ""}).`
+          : "Generate a website first before publishing a snapshot.";
+    }
+    refreshMySharesList();
+  }
+}
+
+shareBtn?.addEventListener("click", () => {
+  setShareModalOpen(Boolean(shareModal?.hidden));
+});
+
+closeShareBtn?.addEventListener("click", () => {
+  setShareModalOpen(false);
+});
+
+shareModal?.addEventListener("click", (event) => {
+  if (event.target === shareModal) {
+    setShareModalOpen(false);
+  }
+});
+
+refreshSharesBtn?.addEventListener("click", () => {
+  refreshMySharesList();
+});
+
+publishSnapshotBtn?.addEventListener("click", async () => {
+  const pages = normalizePagesMap(currentState.pages, currentState.html);
+  if (Object.keys(pages).length === 0) {
+    showShareError("Generate a website first before publishing a snapshot.");
+    return;
+  }
+
+  showShareError("");
+  publishSnapshotBtn.disabled = true;
+  if (publishSnapshotLabel) publishSnapshotLabel.textContent = "Publishing…";
+
+  try {
+    const result = await publishSnapshot({
+      pages,
+      activePage: activeFilePath,
+      title: shareTitleInput?.value || ""
+    });
+    if (shareResultBox) shareResultBox.hidden = false;
+    if (shareUrlOutput) shareUrlOutput.value = result.url;
+    if (shareOpenLink) shareOpenLink.href = result.url;
+    setStatus(`Published share link: /s/${result.id}`);
+    logMessage(`Published read-only snapshot "${result.title}" -> ${result.url}`);
+    await refreshMySharesList();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    showShareError(msg);
+    logMessage(`Publish failed: ${msg}`, true);
+  } finally {
+    publishSnapshotBtn.disabled = false;
+    if (publishSnapshotLabel) publishSnapshotLabel.textContent = "Publish Link";
+  }
+});
+
+copyShareUrlBtn?.addEventListener("click", async () => {
+  const url = shareUrlOutput?.value || "";
+  if (!url) return;
+  try {
+    await navigator.clipboard.writeText(url);
+    copyShareUrlBtn.textContent = "Copied!";
+    window.setTimeout(() => {
+      copyShareUrlBtn.textContent = "Copy";
+    }, 1800);
+  } catch {
+    shareUrlOutput?.select();
+    document.execCommand("copy");
+  }
+});
+
 shortcutsBtn?.addEventListener("click", () => {
   setShortcutsModalOpen(Boolean(shortcutsModal?.hidden));
 });
@@ -2195,6 +2438,12 @@ shortcutsModal?.addEventListener("click", (event) => {
 document.addEventListener("keydown", (event) => {
   const key = String(event.key || "").toLowerCase();
   const hasModifier = event.ctrlKey || event.metaKey;
+
+  if (key === "escape" && shareModal && !shareModal.hidden) {
+    event.preventDefault();
+    setShareModalOpen(false);
+    return;
+  }
 
   if (key === "escape" && shortcutsModal && !shortcutsModal.hidden) {
     event.preventDefault();

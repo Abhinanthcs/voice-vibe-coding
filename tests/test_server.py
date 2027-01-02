@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 from types import SimpleNamespace
 import threading
@@ -495,8 +495,18 @@ class ServerHttpTests(unittest.TestCase):
                 self.assertEqual(body["presets"][0]["name"], "Cyber Dusk")
                 self.assertEqual(body["vibe"], "cyberpunk")
 
-    def test_exports_vercel_handler(self) -> None:
-        self.assertTrue(issubclass(server.handler, BaseHTTPRequestHandler))
+    def test_share_routes_allowed_and_served(self) -> None:
+        self.assertTrue(server.is_allowed_static_path("/share.html"))
+        self.assertTrue(server.is_allowed_static_path("/s/AbCd1234EfGh"))
+        self.assertTrue(server.is_allowed_static_path("/s/demo-slug_99/"))
+        self.assertFalse(server.is_allowed_static_path("/s/../server.py"))
+        self.assertFalse(server.is_allowed_static_path("/s/a/b"))
+
+        with urllib.request.urlopen(self._url("/s/AbCd1234EfGh"), timeout=3) as resp:
+            self.assertEqual(resp.status, 200)
+            html = resp.read().decode("utf-8")
+            self.assertIn("Shared Snapshot", html)
+            self.assertIn("shareView.js", html)
 
 
 if __name__ == "__main__":
